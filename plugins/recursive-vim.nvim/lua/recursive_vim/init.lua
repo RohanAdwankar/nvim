@@ -27,6 +27,7 @@ local function display(value)
   return value:gsub('[%c]', ' ')
 end
 local function fit(value, width)
+  if width <= 0 then return '' end
   value = display(value)
   if vim.fn.strdisplaywidth(value) > width then
     while vim.fn.strdisplaywidth(value) > width - 1 do value = vim.fn.strcharpart(value, 0, vim.fn.strchars(value) - 1) end
@@ -86,7 +87,7 @@ local function render(s)
     local rows, cols = model.extent(current)
     rows, cols = math.max(rows, f.row), math.max(cols, f.col)
     local gutter = math.min(8, #tostring(rows) + 2, math.max(0, width - 3))
-    local cellwidth = math.max(3, math.min(config.column_width, math.max(3, width - gutter)))
+    local cellwidth = math.max(1, math.min(config.column_width, width - gutter))
     local visible_cols = math.max(1, math.floor((width - gutter) / cellwidth))
     local visible_rows = math.max(1, height - 1)
     f.top = math.min(f.top, f.row)

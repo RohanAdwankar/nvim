@@ -202,6 +202,16 @@ local function run()
     vim.fn.writefile({ invalid }, file)
     equal(pcall(storage.read, file), false, 'Malformed documents are rejected')
   end
+  for _, width in ipairs({ 1, 2, 3, 4, 5, 8 }) do
+    local narrow = new()
+    vim.cmd.vsplit()
+    vim.cmd('vertical resize ' .. width)
+    keys('jlisplit text<Esc><CR>a suffix<Esc><Esc>')
+    equal(cell(narrow, 2, 2), text('split text suffix'), 'Minimum-width splits preserve navigation, editing and focus')
+    keys('u')
+    equal(cell(narrow, 2, 2), text('split text'), 'Minimum-width splits preserve undo')
+    vim.cmd.close()
+  end
   vim.fn.delete(file)
   print('Passed ' .. checks .. ' behavior checks')
 end

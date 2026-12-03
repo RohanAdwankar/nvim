@@ -12,6 +12,7 @@
 - Before claiming acceptance, reconstruct the accepted interaction model and inspect each resulting state in a real terminal. Check visual dimensions, content type, transitions, metadata, restoration and persistence separately. A test count, successful encoding or deployment receipt never substitutes for requirement-by-requirement evidence; record executed keys, rendered states, source references and remaining limits.
 - Preserve Vim editing semantics in tests and implementation: i inserts into existing content, a appends, and s replaces. Renaming uses those same operations.
 - Window styling must be scoped to visible sheet buffers and restored when leaving. Rendered byte offsets and terminal display columns must be tracked separately for Unicode cells.
+- Formatting must terminate for zero available width, and effective cell widths must fit any valid window size. Exercise navigation and editing in actual minimum-width splits; changing global terminal dimensions does not test split geometry.
 - Persistence tests must track the on-disk baseline deliberately; fixture cleanup belongs after all scenarios that reuse a file.
 - Rendered validation must use a terminal harness that supports or explicitly disables terminal capability queries, so harness limitations are not mistaken for editor errors.
 - Validate buffer lifetime and modified guards at both document and transient-view levels. Closing a transient view may commit its draft; closing the final window must protect unsaved work.
