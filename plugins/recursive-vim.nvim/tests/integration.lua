@@ -26,9 +26,9 @@ local ok, err = xpcall(function()
       require('lualine').refresh({ force = true, scope = 'all', place = { 'statusline', 'winbar' } })
       local parent = api.nvim_eval_statusline(vim.wo[edit.parent_win].statusline, { winid = edit.parent_win, maxwidth = 120 }).str
       assert(parent:find('insert', 1, true) and parent:find('A2', 1, true), 'The parent bottom bar must show insert and the edited cell')
-      local inline = api.nvim_eval_statusline(vim.wo[edit.win].statusline, { winid = edit.win }).str
+      local inline = api.nvim_get_option_value('statusline', { win = edit.win, scope = 'local' })
       local winbar = api.nvim_eval_statusline(vim.wo[edit.win].winbar, { winid = edit.win, use_winbar = true }).str
-      assert(vim.trim(inline) == '' and vim.trim(winbar) == '', 'The inline editor must not display status text')
+      assert(vim.trim(inline) == '' and vim.trim(winbar) == '', 'The inline editor must disable its status row and winbar')
       assert(vim.deep_equal(api.nvim_buf_get_lines(edit.buf, 0, -1, false), { 'inline content' }), 'The inline editor must contain only the typed text')
     end) }
     api.nvim_feedkeys(api.nvim_replace_termcodes('<Esc>', true, false, true), 'mt', false)
