@@ -126,6 +126,41 @@ local function run()
     equal(focused.root, direct.root, 'Focused origin editing equals inline editing')
     equal(#focused.frames, 1, 'Escape returns to parent')
   end
+  local native_lines = {}
+  for row = 1, 60 do native_lines[row] = '    text line ' .. row end
+  for _, deletion_keys in ipairs({ '2dd', 'd2d', '2d2d', '"ad2d' }) do
+    local control = vim.api.nvim_create_buf(true, false)
+    vim.api.nvim_set_current_buf(control)
+    vim.bo.undolevels = -1
+    vim.api.nvim_buf_set_lines(control, 0, -1, false, native_lines)
+    vim.bo.undolevels = 1000
+    local function view()
+      local value = vim.fn.winsaveview()
+      return { cursor = vim.api.nvim_win_get_cursor(0), top = value.topline, left = value.leftcol }
+    end
+    vim.fn.winrestview({ lnum = 23, col = 2, topline = 15 })
+    local native_history = {}
+    for _, command in ipairs({ deletion_keys, 'u', '<C-r>' }) do
+      keys(command)
+      native_history[#native_history + 1] = view()
+    end
+    local focused_history = new()
+    keys('i' .. table.concat(native_lines, '<CR>') .. '<Esc><CR>')
+    vim.fn.winrestview({ lnum = 23, col = 2, topline = 15 })
+    for index, command in ipairs({ deletion_keys, 'u', '<C-r>' }) do
+      keys(command)
+      equal(view(), native_history[index], 'Focused deletion history preserves the native cursor and viewport')
+    end
+    equal(cell(focused_history).kind, 'text', 'Cursor history never changes text-cell identity')
+  end
+  for _, counts in ipairs({ { 1, 2 }, { 2, 3 }, { 3, 2 } }) do
+    local grid = new()
+    for row = 1, 10 do grid.root = model.set(grid.root, { { row, 1 } }, text('row ' .. row)) end
+    keys('j' .. counts[1] .. 'd' .. counts[2] .. 'd')
+    equal(cell(grid, 2, 1), text('row ' .. (2 + counts[1] * counts[2])), 'Native operator counts determine the deleted sheet range')
+    keys('u')
+    equal(cell(grid, 2, 1), text('row 2'), 'Operator-count deletion undoes in one step')
+  end
 
   local restoration = new()
   keys('30j12l')

@@ -22,7 +22,15 @@ local function selected_path(s)
   return path
 end
 local function selected(s) return model.get(s.root, selected_path(s)) end
-local function snapshot(s) return { root = vim.deepcopy(s.root), frames = vim.deepcopy(s.frames) } end
+local function capture_text_view(s)
+  if s.scalar and not s.edit and api.nvim_win_is_valid(s.win) and api.nvim_win_get_buf(s.win) == s.buf then
+    frame(s).text_view = api.nvim_win_call(s.win, vim.fn.winsaveview)
+  end
+end
+local function snapshot(s)
+  capture_text_view(s)
+  return { root = vim.deepcopy(s.root), frames = vim.deepcopy(s.frames) }
+end
 local function report(err) vim.notify(tostring(err), vim.log.levels.ERROR, { title = 'Recursive Vim' }) end
 local function guarded(fn)
   return function(...)
@@ -149,9 +157,13 @@ local function render(s)
   vim.bo[s.buf].modified = not vim.deep_equal(s.root, s.saved)
   window_options(s)
   vim.wo[s.win].statusline = status(s)
-  local line = math.min(s.layout.row + 1, #lines)
-  api.nvim_win_set_cursor(s.win, { line, math.min(s.layout.col, #lines[line]) })
-  api.nvim_win_call(s.win, function() vim.fn.winrestview({ topline = 1, leftcol = 0 }) end)
+  if scalar then
+    api.nvim_win_call(s.win, function() vim.fn.winrestview(f.text_view or { lnum = 1, col = 0, topline = 1, leftcol = 0 }) end)
+  else
+    local line = math.min(s.layout.row + 1, #lines)
+    api.nvim_win_set_cursor(s.win, { line, math.min(s.layout.col, #lines[line]) })
+    api.nvim_win_call(s.win, function() vim.fn.winrestview({ topline = 1, leftcol = 0 }) end)
+  end
 end
 
 local function change(s, operation)
@@ -174,6 +186,7 @@ local function set_cell(s, value)
 end
 
 local function move(s, dr, dc, count)
+  capture_text_view(s)
   local f = frame(s)
   f.row = math.max(1, math.min(1000000000, f.row + dr * count))
   f.col = math.max(1, math.min(1000000000, f.col + dc * count))
@@ -181,6 +194,7 @@ local function move(s, dr, dc, count)
 end
 
 local function enter(s)
+  capture_text_view(s)
   s.frames[#s.frames + 1] = { path = selected_path(s), row = 1, col = 1, top = 1, left = 1 }
   render(s)
 end
@@ -214,6 +228,7 @@ finish_edit = function(s, cancel)
   local edit = s.edit
   if not edit then return end
   local value = table.concat(api.nvim_buf_get_lines(edit.buf, 0, -1, false), '\n')
+  local text_view = not edit.floating and api.nvim_win_is_valid(edit.win) and api.nvim_win_call(edit.win, vim.fn.winsaveview)
   local return_to_parent = api.nvim_get_current_win() == edit.win
   s.edit = nil
   vim.cmd.stopinsert()
@@ -245,13 +260,15 @@ finish_edit = function(s, cancel)
       s.undo[#s.undo + 1] = transaction.before
     end
   end
+  if text_view and not cancel then edit.frame.text_view = text_view end
   render(s)
   if api.nvim_buf_is_valid(edit.buf) then api.nvim_buf_delete(edit.buf, { force = true }) end
 end
 
 local function edit(s, append, replace, normal)
   if s.edit then finish_edit(s) end
-  local cursor = normal and api.nvim_win_get_cursor(s.win)
+  capture_text_view(s)
+  local view = normal and frame(s).text_view
   local cell = selected(s)
   local value = replace and '' or (cell and (cell.kind == 'sheet' and cell.name or cell.text) or '')
   local buf = api.nvim_create_buf(false, true)
@@ -271,7 +288,7 @@ local function edit(s, append, replace, normal)
       height = math.min(math.max(1, #api.nvim_buf_get_lines(buf, 0, -1, false)), math.max(1, api.nvim_win_get_height(s.win) - layout.row)),
       style = 'minimal', border = 'none', zindex = 60 })
   else api.nvim_win_set_buf(win, buf) end
-  s.edit = { buf = buf, win = win, parent_win = parent_win, path = path, floating = floating, window_options = previous_options }
+  s.edit = { buf = buf, win = win, parent_win = parent_win, path = path, floating = floating, window_options = previous_options, frame = frame(s) }
   api.nvim_create_autocmd('BufWriteCmd', { buffer = buf, callback = write_handler(s) })
   vim.wo[win].wrap = true
   if floating then
@@ -294,18 +311,19 @@ local function edit(s, append, replace, normal)
     api.nvim_win_set_height(win, math.min(api.nvim_buf_line_count(buf), math.max(1, api.nvim_win_get_height(s.win) - s.layout.row)))
   end })
   local last = api.nvim_buf_line_count(buf)
-  api.nvim_win_set_cursor(win, cursor or (append and { last, #api.nvim_buf_get_lines(buf, last - 1, last, false)[1] } or { 1, 0 }))
-  if not normal then vim.cmd(append and 'startinsert!' or 'startinsert') end
+  if normal then
+    api.nvim_win_call(win, function() vim.fn.winrestview(view) end)
+  else
+    api.nvim_win_set_cursor(win, append and { last, #api.nvim_buf_get_lines(buf, last - 1, last, false)[1] } or { 1, 0 })
+    vim.cmd(append and 'startinsert!' or 'startinsert')
+  end
 end
 
-local function delete_rows(s, count)
+local function delete_rows(s, count, register)
   if s.scalar then
-    local register = vim.v.register
     edit(s, false, false, true)
     vim.cmd.normal({ bang = true, args = { '"' .. register .. count .. 'dd' } })
-    local cursor = api.nvim_win_get_cursor(s.edit.win)
     finish_edit(s)
-    api.nvim_win_set_cursor(s.win, cursor)
   else
     shift(s, 1, -1, false, count)
     local f = frame(s)
@@ -392,7 +410,18 @@ local function bindings(s)
   map('[r', function() insert(s, 1, false) end, 'Insert row before')
   map('[c', function() insert(s, 2, false) end, 'Insert column before')
   map('dr', function() shift(s, 1, -1) end, 'Delete row')
-  map('dd', function() delete_rows(s, vim.v.count1) end, 'Delete text line or sheet row')
+  map('dd', function() delete_rows(s, vim.v.count1, vim.v.register) end, 'Delete text line or sheet row')
+  local deletion
+  map('<Plug>(recursive-vim-delete-rows)', function()
+    local operation = deletion
+    deletion = nil
+    delete_rows(s, operation.count, operation.register)
+  end, 'Complete counted row deletion')
+  vim.keymap.set('o', 'd', function()
+    if vim.v.operator ~= 'd' then return 'd' end
+    deletion = { count = vim.v.count1, register = vim.v.register }
+    return '<Esc><Plug>(recursive-vim-delete-rows)'
+  end, { buffer = s.buf, expr = true, desc = 'Repeat row deletion with native counts' })
   map('dc', function() shift(s, 2, -1) end, 'Delete column')
   for _, key in ipairs({ 'x', '<Del>' }) do map(key, function() set_cell(s, nil) end, 'Clear selected cell') end
   map('yy', function() clipboard = vim.deepcopy(selected(s)) end, 'Copy selected cell')
