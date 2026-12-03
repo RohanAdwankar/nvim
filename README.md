@@ -2,4 +2,4 @@
 
 ## Recursive Sheets
 
-`:RecursiveVim` opens the bundled recursive grid editor. Cells hold text or named subsheets, with Vim navigation, full-screen focus and persistent documents. See the [editor controls](plugins/recursive-vim.nvim/README.md).
+`:sheet` opens the bundled recursive grid editor. Cells hold text or named subsheets, with Vim navigation, full-screen focus and persistent documents. See the [editor controls](plugins/recursive-vim.nvim/README.md).

@@ -28,3 +28,4 @@
 - Headless and terminal harnesses must explicitly initialize plugins when using a clean startup, verify readiness before sending input, and exit disposable modified buffers explicitly after assertions.
 - Atomic replacement must restore existing permissions explicitly after creation; creation modes alone are filtered by the process umask. Exercise permission preservation under a restrictive umask.
 - Every write entry point, including transient cell editors, must share conflict detection, explicit overwrite intent and failed-save preservation through the owning serializer.
+- Exercise public commands through real command-line input from both ordinary and nonmodifiable grid buffers, including file arguments with spaces. Native abbreviation expansion can be disabled by buffer state; command expansion must apply only to the command position, leave other command input unchanged, and remove replaced registrations.

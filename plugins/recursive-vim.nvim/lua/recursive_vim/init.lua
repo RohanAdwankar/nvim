@@ -6,6 +6,12 @@ local window_states = {}
 local namespace = api.nvim_create_namespace('recursive-vim')
 local config = { column_width = 22, mappings = { row = 'o', column = 'O' } }
 local finish_edit
+local function expand_sheet_command(complete)
+  local line = vim.fn.getcmdline()
+  if vim.fn.getcmdtype() == ':' and (vim.startswith(line, 'sheet ') or (complete and line == 'sheet')) then
+    vim.fn.setcmdline('Sheet' .. line:sub(6), vim.fn.getcmdpos())
+  end
+end
 
 local function frame(s) return s.frames[#s.frames] end
 local function node(s) return model.get(s.root, frame(s).path) end
@@ -416,9 +422,14 @@ function M.setup(options)
   for name, group in pairs({ RecursiveVimHeader = 'Comment', RecursiveVimSheet = 'Directory', RecursiveVimSelected = 'CursorLine' }) do
     api.nvim_set_hl(0, name, { link = group, default = true })
   end
-  api.nvim_create_user_command('RecursiveVim', guarded(function(args) M.open(args.args) end), { nargs = '?', complete = 'file', desc = 'Open recursive sheet' })
+  api.nvim_create_user_command('Sheet', guarded(function(args) M.open(args.fargs[1]) end), { nargs = '?', complete = 'file', desc = 'Open recursive sheet' })
+  vim.keymap.set('c', '<CR>', function()
+    expand_sheet_command(true)
+    return '<CR>'
+  end, { expr = true, desc = 'Expand sheet command' })
 end
 
+api.nvim_create_autocmd('CmdlineChanged', { callback = function() expand_sheet_command(false) end })
 api.nvim_create_autocmd({ 'VimResized', 'WinResized' }, { callback = function()
   for _, s in pairs(sessions) do render(s) end
 end })

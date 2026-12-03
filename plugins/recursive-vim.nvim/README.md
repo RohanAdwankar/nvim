@@ -4,7 +4,7 @@ A recursive grid editor inside Neovim. Cells hold text or a named sheet. Opening
 
 ## Getting Started
 
-This configuration loads the bundled plugin automatically. `:RecursiveVim` opens a new document; `:RecursiveVim filename.rsheet` opens a saved document. Use `:w filename.rsheet` to save, then `:w`, `:wq`, or `Ctrl-s` as usual. `?` opens help.
+This configuration loads the bundled plugin automatically. `:sheet` opens a new document; `:sheet filename.rsheet` opens a saved document. Use `:w filename.rsheet` to save, then `:w`, `:wq`, or `Ctrl-s` as usual. `?` opens help.
 
 ## Editor Controls
 

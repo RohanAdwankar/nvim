@@ -212,7 +212,7 @@ def record(binary, output, evidence):
         chapter("Save And Reopen", "The saved document retains every nested sheet and its name.")
         type_text(":w demo.rsheet"); press("Enter", "\r", pause=1)
         type_text(":bwipeout"); press("Enter", "\r", pause=0.7)
-        type_text(":RecursiveVim demo.rsheet"); press("Enter", "\r", pause=1)
+        type_text(":sheet demo.rsheet"); press("Enter", "\r", pause=1)
         press("Enter", "\r"); press("l"); press("Enter", "\r"); hold(2)
         reopened = checkpoint("Reopened Content")
         assert "root > A1 Project notes > B1 Action notes" in reopened["status"]

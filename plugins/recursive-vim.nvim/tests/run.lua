@@ -16,6 +16,14 @@ local function text(value) return model.text(value) end
 local function new() return editor.open() end
 
 local function run()
+  keys(':sheet<CR>')
+  equal(vim.bo.filetype, 'recursive-vim', 'The lowercase sheet command opens the editor')
+  equal(vim.api.nvim_get_commands({}).RecursiveVim, nil, 'The replaced command is no longer registered')
+  local command_file = vim.fn.tempname() .. ' notes.rsheet'
+  keys(':sheet ' .. vim.fn.fnameescape(command_file) .. '<CR>')
+  equal(vim.api.nvim_buf_get_name(0), command_file, 'The lowercase command accepts a filename with spaces')
+  keys(':let g:sheet_command_probe = "sheet"<CR>')
+  equal(vim.g.sheet_command_probe, 'sheet', 'The command expansion leaves ordinary command arguments unchanged')
   for _, dimensions in ipairs({ { 120, 40 }, { 60, 18 }, { 25, 10 } }) do
     vim.o.columns, vim.o.lines = dimensions[1], dimensions[2]
     for _, steps in ipairs({ 1, 2, 3 }) do
