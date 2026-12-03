@@ -45,6 +45,28 @@ local ok, err = xpcall(function()
   assert(vim.wo.number and vim.wo.relativenumber and vim.wo.spell, 'Existing window settings must be restored')
   assert(api.nvim_get_commands({}).Riddle and api.nvim_get_commands({}).NvimTreeToggle, 'Existing plugin commands must remain registered')
   assert(vim.fn.maparg('<leader>e', 'n') ~= '', 'Existing navigation binding must remain available')
+  local tree, path = require('nvim-tree.api'), vim.fn.tempname() .. '.sheet'
+  local model, storage = require('recursive_vim.model'), require('recursive_vim.storage')
+  local document = model.set(model.sheet(), { { 1, 1 }, { 1, 2 } }, model.text('Tree-opened content'))
+  document.cells['1:1'].name = 'Tree notes'
+  storage.write(path, document)
+  tree.tree.open({ path = vim.fn.fnamemodify(path, ':h') })
+  tree.tree.find_file({ buf = path, open = true, focus = true, update_root = true })
+  assert(vim.wait(3000, function()
+    local selected = tree.tree.get_node_under_cursor()
+    return selected and selected.absolute_path == path
+  end), 'The file-tree control must select the actual sheet node')
+  local tree_window = api.nvim_get_current_win()
+  keys('<CR>')
+  assert(vim.bo.filetype == 'recursive-vim' and api.nvim_buf_get_name(0) == path and api.nvim_get_current_win() ~= tree_window,
+    'NvimTree opens the selected sheet automatically in its file window')
+  assert(vim.deep_equal(editor.open(path).root, document), 'File-tree opening preserves the nested source document')
+  tree.tree.focus()
+  assert(vim.bo.filetype == 'NvimTree' and tree.tree.get_node_under_cursor().absolute_path == path, 'Returning to the tree preserves source selection')
+  tree.tree.close()
+  keys(':enew<CR>')
+  assert(vim.wo.number and vim.wo.relativenumber and vim.wo.spell, 'File-tree sheet opening restores ordinary file-window preferences')
+  vim.fn.delete(path)
   print('Configuration integration checks passed')
 end, debug.traceback)
 if not ok then io.stderr:write(err .. '\n'); vim.cmd('cquit 1') end

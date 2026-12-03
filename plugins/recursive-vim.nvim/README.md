@@ -4,7 +4,7 @@ A recursive grid editor inside Neovim. Cells hold text or a named sheet. Opening
 
 ## Getting Started
 
-This configuration loads the bundled plugin automatically. `:sheet` opens a new document; `:sheet filename.sheet` opens a saved document. Opening a `.sheet` file normally, including at startup or with `:edit`, opens the sheet view automatically. Use `:w filename.sheet` to save, then `:w`, `:wq`, or `Ctrl-s` as usual. `?` opens help.
+This configuration loads the bundled plugin automatically. `:sheet` opens a new document; `:sheet filename.sheet` opens a saved document. Opening a `.sheet` file normally, including from NvimTree, at startup, or with `:edit`, opens the sheet view automatically. Use `:w filename.sheet` to save, then `:w`, `:wq`, or `Ctrl-s` as usual. `?` opens help.
 
 ## Editor Controls
 
