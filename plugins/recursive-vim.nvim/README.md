@@ -30,7 +30,35 @@ Blank navigation exposes rows and columns only as far as the cursor reaches and 
 
 ## Saved Documents
 
-Documents use versioned JSON in `.rsheet` files. `:w filename.rsheet` also works while a cell is being edited. An unnamed save without a destination retains the draft and gives a filename hint. Saving writes and syncs a temporary file before replacing the destination. External changes block ordinary saves; `:w!` explicitly overwrites them. Failed saves retain the document. New files are private to the current account. The format stores populated positions, text and nested sheet names; it contains no executable content.
+Use `.sheet` for readable Markdown documents. Existing `.rsheet` JSON documents remain supported. Both formats share atomic saves and conflict protection. `:w filename.sheet` also works while a cell is being edited. An unnamed save without a destination retains the draft and gives a filename hint. Saving writes and syncs a temporary file before replacing the destination. External changes block ordinary saves; `:w!` explicitly overwrites them. Failed saves retain the document. New files are private to the current account. Neither format contains executable content.
+
+## Readable Sheet Files
+
+The Markdown file is the saved data. Each sheet has a table with explicit row and column coordinates; only populated coordinates are written. Nested cells link to another table section in the same file. Each section owns its name in one `Name:` field, so changing a table value or section name in another editor changes the next loaded sheet. There is no sidecar or embedded JSON copy.
+
+```markdown
+# Sheet Document
+
+<!-- recursive-vim:sheet v1 -->
+
+## Sheet Root
+
+Name:
+
+| Row | A | B |
+| --- | --- | --- |
+| 1 | A readable note | [Sheet B1](#sheet-b1) |
+
+## Sheet B1
+
+Name: Project notes
+
+| Row | A |
+| --- | --- |
+| 1 | First line<br>Second line |
+```
+
+An ordinary Markdown viewer displays both tables and the link between them. Literal pipes and HTML characters use character entities; Markdown punctuation is escaped, and line breaks use `<br>`. Leading/trailing spaces and control characters use numeric entities for lossless round trips. Preserve coordinate headers, section headings, the format marker and linked section identities when editing the source. Invalid or disconnected structures are rejected rather than silently dropping data.
 
 ## Plugin Settings
 
