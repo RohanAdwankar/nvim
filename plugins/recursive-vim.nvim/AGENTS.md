@@ -18,6 +18,7 @@
 - Returning to an already-visible window and resizing a split must refresh its rendering and active ownership without requiring a mapped key. Test the actual resulting split dimensions.
 - Transient window creation can emit entry events before its final buffer is assigned. Keep those transitions separate from stable sheet-window activation and capture edit ownership before opening the transient view.
 - Keep grid styling while a parent sheet remains visible behind an inline editor; restore user options when the sheet actually leaves the window, rather than on focus changes alone.
+- Inline editors contain editable text only. Their mode, path and coordinates belong to the parent status bar, with status integrations reading the same owning edit state. Verify actual parent and floating-window bars with the full configuration while insert mode is active, not only after leaving it.
 - Formatting must terminate for zero available width, and effective cell widths must fit any valid window size. Exercise navigation and editing in actual minimum-width splits; changing global terminal dimensions does not test split geometry.
 - Persistence tests must track the on-disk baseline deliberately; fixture cleanup belongs after all scenarios that reuse a file.
 - Rendered validation must use a terminal harness that supports or explicitly disables terminal capability queries, so harness limitations are not mistaken for editor errors.

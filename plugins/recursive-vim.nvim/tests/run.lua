@@ -255,6 +255,8 @@ local function run()
   keys('iorigin<Esc>jineighbor<Esc>ksreplacement<C-\\><C-n>')
   local edit_window = pending.edit.win
   equal(vim.wo[pending.edit.parent_win].number, false, 'An inline editor preserves grid styling in its still-visible parent')
+  assert(vim.b[pending.buf].recursive_vim_status.text:find('insert', 1, true), 'The parent status data tracks the active inline edit')
+  equal(vim.api.nvim_eval_statusline(vim.wo[edit_window].statusline, { winid = edit_window }).str, '', 'The inline window has no status text')
   vim.api.nvim_set_current_win(pending.edit.parent_win)
   keys('j')
   vim.api.nvim_set_current_win(edit_window)

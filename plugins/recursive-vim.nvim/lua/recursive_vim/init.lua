@@ -68,8 +68,9 @@ local function status(s, mode)
   local text = ' ' .. (mode or 'normal') .. '  ' .. table.concat(parts, ' > ')
   local suffix = '  ' .. model.label(f.row, f.col) .. '  depth ' .. (#s.frames - 1) .. ' '
   local dirty = vim.deep_equal(s.root, s.saved) and '' or ' [+]'
-  local buf = s.edit and s.edit.buf or s.buf
-  vim.b[buf].recursive_vim_status = { text = text .. dirty, position = suffix }
+  local data = { text = text .. dirty, position = suffix }
+  vim.b[s.buf].recursive_vim_status = data
+  if s.edit then vim.b[s.edit.buf].recursive_vim_status = data end
   return text:gsub('%%', '%%%%') .. dirty .. '%=' .. suffix
 end
 
@@ -270,7 +271,11 @@ local function edit(s, append, replace)
   s.edit = { buf = buf, win = win, parent_win = parent_win, path = path, floating = floating, window_options = previous_options }
   api.nvim_create_autocmd('BufWriteCmd', { buffer = buf, callback = write_handler(s) })
   vim.wo[win].wrap = true
-  vim.wo[win].statusline = status(s, cell and cell.kind == 'sheet' and 'rename' or 'insert')
+  if floating then
+    vim.wo[win].statusline = ''
+    vim.wo[win].winbar = ''
+  end
+  vim.wo[parent_win].statusline = status(s, cell and cell.kind == 'sheet' and 'rename' or 'insert')
   local opts = { buffer = buf, silent = true }
   for _, key in ipairs({ '<Esc>', 'jj', '<C-c>' }) do
     vim.keymap.set('i', key, function() finish_edit(s) end, opts)
