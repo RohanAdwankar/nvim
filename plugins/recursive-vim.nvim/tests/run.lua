@@ -16,15 +16,48 @@ local function text(value) return model.text(value) end
 local function new() return editor.open() end
 
 local function run()
-  for _, word in ipairs({ 'orchard', '海辺', 'two words', 'percent % label' }) do
+  for _, dimensions in ipairs({ { 120, 40 }, { 60, 18 }, { 25, 10 } }) do
+    vim.o.columns, vim.o.lines = dimensions[1], dimensions[2]
+    for _, steps in ipairs({ 1, 2, 3 }) do
+      local view = new()
+      local function headers()
+        return vim.split(vim.trim(vim.api.nvim_buf_get_lines(view.buf, 0, 1, false)[1]), '%s+')
+      end
+      equal(headers(), { 'A' }, 'An empty sheet exposes only its current column')
+      equal(vim.api.nvim_buf_line_count(view.buf), 2, 'An empty sheet exposes only its current row')
+      keys(steps .. 'l')
+      local columns = headers()
+      equal(columns[#columns], model.column(steps + 1), 'Horizontal navigation exposes no columns beyond the cursor')
+      keys('0' .. steps .. 'j')
+      equal(headers(), { 'A' }, 'Leaving empty columns removes their temporary headers')
+      equal(vim.api.nvim_buf_line_count(view.buf), steps + 2, 'Vertical navigation exposes no rows beyond the cursor')
+      keys('gg')
+      equal(vim.api.nvim_buf_line_count(view.buf), 2, 'Leaving empty rows removes their temporary labels')
+      equal(view.root, model.sheet(), 'Visible expansion never allocates document cells')
+    end
+  end
+  vim.o.columns, vim.o.lines = 120, 40
+  for _, word in ipairs({ 'orchard', '海辺', 'two words', 'percent % label', 'first line\nsecond line' }) do
     local direct = new()
     keys('i' .. word .. '<Esc>')
     equal(cell(direct), text(word), 'Inline editing stores text')
     local focused = new()
-    keys('<CR>i' .. word .. '<Esc><Esc>')
+    keys('<CR>i' .. word .. '<Esc>')
+    equal(vim.api.nvim_buf_get_lines(focused.buf, 0, -1, false), vim.split(word, '\n', { plain = true }), 'Focused text renders as a plain text pane')
+    keys('ljhk')
+    equal(focused.root, direct.root, 'Navigating around focused text never promotes it')
+    keys('li<C-q>h<Esc>')
     equal(focused.root, direct.root, 'Focused origin editing equals inline editing')
     equal(#focused.frames, 1, 'Escape returns to parent')
   end
+
+  local restoration = new()
+  keys('30j12l')
+  local parent = vim.deepcopy(restoration.frames[1])
+  keys('<CR>iA sparse note<Esc><Esc>')
+  equal(restoration.frames[1], parent, 'Returning from focus restores the parent cursor and viewport')
+  equal(cell(restoration, 31, 13), text('A sparse note'), 'Focused edits preserve the parent coordinate')
+  equal(vim.tbl_count(restoration.root.cells), 1, 'Sparse navigation and editing persist only populated cells')
 
   local s = new()
   local empty = vim.deepcopy(s.root)

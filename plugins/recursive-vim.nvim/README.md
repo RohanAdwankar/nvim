@@ -25,7 +25,7 @@ This configuration loads the bundled plugin automatically. `:RecursiveVim` opens
 | `gg`, `G`, `0`, `$` | First/last populated row or column |
 | `Ctrl-d`, `Ctrl-u` | Move half a page |
 
-Blank navigation does not allocate saved cells. Inserting a row or column and entering its text is one undo operation. Names are metadata: renaming a sheet preserves its children. Clearing a sheet cell removes its children and is undoable. Empty sheets retain their sheet identity until replaced or undone.
+Blank navigation exposes rows and columns only as far as the cursor reaches and does not allocate saved cells. Empty edges disappear when the cursor leaves them. Inserting a row or column and entering its text is one undo operation. Names are metadata: renaming a sheet preserves its children. Clearing a sheet cell removes its children and is undoable. Empty sheets retain their sheet identity until replaced or undone.
 
 ## Saved Documents
 
@@ -50,4 +50,4 @@ Run the behavior checks from the configuration root with `nvim --headless -u NON
 
 The optional terminal capture harness uses `uv run plugins/recursive-vim.nvim/tests/capture.py /path/to/nvim /path/to/private-output`. It captures real terminal output for visual inspection. These tools are separate from the editor's commands.
 
-`tests/model.lua` and `tests/storage.lua` check the model and file invariants independently. `tests/integration.lua` runs with this full configuration loaded and verifies lualine breadcrumbs, sheet colors and existing commands. `uv run plugins/recursive-vim.nvim/tests/demo.py /path/to/nvim /path/to/demo.mp4 /path/to/private-evidence` records an actual terminal session with visible keystrokes and verifies the saved document before completing.
+`tests/model.lua` and `tests/storage.lua` check the model and file invariants independently. `tests/integration.lua` runs with this full configuration loaded and verifies lualine breadcrumbs, sheet colors and existing commands. `uv run plugins/recursive-vim.nvim/tests/demo.py /path/to/nvim /path/to/demo.mp4 /path/to/private-evidence` records an actual terminal session with visible keystrokes, captures read-only state checkpoints and verifies the saved document before completing. Inspect its screenshots, `keys.json` and `acceptance.json` against the accepted interactions before reporting acceptance.

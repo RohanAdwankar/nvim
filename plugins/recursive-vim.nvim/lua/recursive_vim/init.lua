@@ -83,7 +83,9 @@ local function render(s)
     lines = vim.split(current and current.text or '', '\n', { plain = true })
     s.layout = { row = 0, col = 0, width = width }
   else
-    local gutter = math.min(8, #tostring(math.max(f.row, f.top + height)) + 2, math.max(0, width - 3))
+    local rows, cols = model.extent(current)
+    rows, cols = math.max(rows, f.row), math.max(cols, f.col)
+    local gutter = math.min(8, #tostring(rows) + 2, math.max(0, width - 3))
     local cellwidth = math.max(3, math.min(config.column_width, math.max(3, width - gutter)))
     local visible_cols = math.max(1, math.floor((width - gutter) / cellwidth))
     local visible_rows = math.max(1, height - 1)
@@ -91,14 +93,16 @@ local function render(s)
     f.left = math.min(f.left, f.col)
     if f.row >= f.top + visible_rows then f.top = f.row - visible_rows + 1 end
     if f.col >= f.left + visible_cols then f.left = f.col - visible_cols + 1 end
+    local last_row = math.min(rows, f.top + visible_rows - 1)
+    local last_col = math.min(cols, f.left + visible_cols - 1)
     local header = string.rep(' ', gutter)
-    for col = f.left, f.left + visible_cols - 1 do header = header .. fit(model.column(col), cellwidth) end
+    for col = f.left, last_col do header = header .. fit(model.column(col), cellwidth) end
     lines[1] = header
     highlights[#highlights + 1] = { 'RecursiveVimHeader', 0, 0, #header }
-    for row = f.top, f.top + visible_rows - 1 do
+    for row = f.top, last_row do
       local line = fit(tostring(row), gutter)
       highlights[#highlights + 1] = { 'RecursiveVimHeader', #lines, 0, #line }
-      for col = f.left, f.left + visible_cols - 1 do
+      for col = f.left, last_col do
         local cell = model.cell(current, row, col)
         local start = #line
         line = line .. fit(cell_label(cell), cellwidth - 1) .. ' '

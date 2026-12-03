@@ -4,10 +4,12 @@
 - Entering text exposes a virtual one-cell sheet; opening, navigating and closing alone must not change the document.
 - Editing the origin of a virtual sheet edits the original text. Writing another position promotes it to a sheet while retaining the origin text.
 - Navigation beyond populated bounds is temporary. Persist populated positions only, including meaningful gaps between them.
+- Visible row and column labels must stop at the greater of populated bounds and the current cursor position, clipped to the viewport. Window size must never invent extra grid dimensions. Validate visible expansion and contraction as well as saved content on both axes.
 - In the parent view, editing a sheet cell renames it. Opening it preserves its children.
 - Escape leaves insert mode first, then the focused view. Returning restores the parent selection and viewport.
 - Show sheet names in a distinct color and nesting names with cell coordinates in the status line.
 - Test observable editing, nesting, navigation, undo and persistence behavior through the actual editor runtime.
+- Before claiming acceptance, reconstruct the accepted interaction model and inspect each resulting state in a real terminal. Check visual dimensions, content type, transitions, metadata, restoration and persistence separately. A test count, successful encoding or deployment receipt never substitutes for requirement-by-requirement evidence; record executed keys, rendered states, source references and remaining limits.
 - Preserve Vim editing semantics in tests and implementation: i inserts into existing content, a appends, and s replaces. Renaming uses those same operations.
 - Window styling must be scoped to visible sheet buffers and restored when leaving. Rendered byte offsets and terminal display columns must be tracked separately for Unicode cells.
 - Persistence tests must track the on-disk baseline deliberately; fixture cleanup belongs after all scenarios that reuse a file.
