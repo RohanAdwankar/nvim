@@ -151,6 +151,11 @@ local follow_plugin_dir = vim.fn.stdpath("config") .. "/plugins/follow.nvim"
 
 require("lazy").setup({
   {
+    dir = vim.fn.stdpath("config") .. "/plugins/recursive-vim.nvim",
+    name = "recursive-vim.nvim",
+    config = function() require("recursive_vim").setup() end,
+  },
+  {
     dir = vim.fn.stdpath("config") .. "/plugins/diary.nvim",
     name = "diary.nvim",
     config = function() require("diary").setup() end,
@@ -225,7 +230,17 @@ for _, group in ipairs({ "Normal", "NormalNC", "NormalFloat", "FloatBorder", "En
 end
 
 -- Plugin Setups
-require("lualine").setup()
+local recursive_status = {
+  lualine_c = { function() return (vim.b.recursive_vim_status or {}).text or "" end },
+  lualine_z = { function() return (vim.b.recursive_vim_status or {}).position or "" end },
+}
+require("lualine").setup({
+  extensions = { {
+    filetypes = { "recursive-vim", "recursive-vim-text" },
+    sections = recursive_status,
+    inactive_sections = vim.deepcopy(recursive_status),
+  } },
+})
 require("nvim-tree").setup({
   git = {
     ignore = false,

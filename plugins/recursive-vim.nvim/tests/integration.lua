@@ -1,0 +1,32 @@
+local api = vim.api
+local editor = require('recursive_vim')
+local s = editor.open()
+local function keys(value)
+  api.nvim_feedkeys(api.nvim_replace_termcodes(value, true, false, true), 'xt', false)
+end
+local function status_contains(value)
+  require('lualine').refresh({ force = true, scope = 'all' })
+  local status = api.nvim_eval_statusline(vim.wo.statusline, { winid = api.nvim_get_current_win(), maxwidth = 160 }).str
+  assert(status:find(value, 1, true), 'Missing breadcrumb: ' .. value .. ' in ' .. status)
+end
+local ok, err = xpcall(function()
+  keys('iOverview<Esc><CR>liDetails<Esc><Esc>iWorking notes<Esc><CR>')
+  status_contains('A1 Working notes')
+  keys('l<CR>jiNext action<Esc><Esc>iAction notes<Esc><CR>')
+  status_contains('A1 Working notes > B1 Action notes')
+  keys('a draft<C-\\><C-n>')
+  status_contains('insert')
+  keys('<Esc><Esc><Esc>')
+  local sheet = api.nvim_get_hl(0, { name = 'RecursiveVimSheet', link = false })
+  local normal = api.nvim_get_hl(0, { name = 'Normal', link = false })
+  assert(sheet.fg and sheet.fg ~= normal.fg, 'Sheet labels need a distinct foreground')
+  local ordinary = api.nvim_create_buf(true, false)
+  api.nvim_set_current_buf(ordinary)
+  require('lualine').refresh({ force = true, scope = 'all' })
+  assert(vim.wo.number and vim.wo.relativenumber and vim.wo.spell, 'Existing window settings must be restored')
+  assert(api.nvim_get_commands({}).Riddle and api.nvim_get_commands({}).NvimTreeToggle, 'Existing plugin commands must remain registered')
+  assert(vim.fn.maparg('<leader>e', 'n') ~= '', 'Existing navigation binding must remain available')
+  print('Configuration integration checks passed')
+end, debug.traceback)
+if not ok then io.stderr:write(err .. '\n'); vim.cmd('cquit 1') end
+vim.cmd('qa!')

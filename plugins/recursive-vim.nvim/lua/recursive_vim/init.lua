@@ -1,0 +1,384 @@
+local M = {}
+local model, storage = require('recursive_vim.model'), require('recursive_vim.storage')
+local api = vim.api
+local sessions, clipboard = {}, nil
+local window_states = {}
+local namespace = api.nvim_create_namespace('recursive-vim')
+local config = { column_width = 22, mappings = { row = 'o', column = 'O' } }
+
+local function frame(s) return s.frames[#s.frames] end
+local function node(s) return model.get(s.root, frame(s).path) end
+local function selected_path(s)
+  local f = frame(s)
+  local path = vim.deepcopy(f.path)
+  path[#path + 1] = { f.row, f.col }
+  return path
+end
+local function selected(s) return model.get(s.root, selected_path(s)) end
+local function snapshot(s) return { root = vim.deepcopy(s.root), frames = vim.deepcopy(s.frames) } end
+local function report(err) vim.notify(tostring(err), vim.log.levels.ERROR, { title = 'Recursive Vim' }) end
+local function guarded(fn)
+  return function(...)
+    local ok, err = pcall(fn, ...)
+    if not ok then report(err) end
+  end
+end
+local function display(value)
+  return value:gsub('[%c]', ' ')
+end
+local function fit(value, width)
+  value = display(value)
+  if vim.fn.strdisplaywidth(value) > width then
+    while vim.fn.strdisplaywidth(value) > width - 1 do value = vim.fn.strcharpart(value, 0, vim.fn.strchars(value) - 1) end
+    value = value .. '…'
+  end
+  return value .. string.rep(' ', math.max(0, width - vim.fn.strdisplaywidth(value)))
+end
+local function cell_label(cell)
+  if not cell then return '' end
+  return cell.kind == 'sheet' and (cell.name ~= '' and cell.name or '[sheet]') or cell.text
+end
+local function status(s, mode)
+  local parts, path = { 'root' }, {}
+  for _, pos in ipairs(frame(s).path) do
+    path[#path + 1] = pos
+    local cell = model.get(s.root, path)
+    local name = cell and cell.kind == 'sheet' and cell.name or ''
+    parts[#parts + 1] = model.label(pos[1], pos[2]) .. (name ~= '' and (' ' .. display(name)) or '')
+  end
+  local f = frame(s)
+  local text = ' ' .. (mode or 'normal') .. '  ' .. table.concat(parts, ' > ')
+  local suffix = '  ' .. model.label(f.row, f.col) .. '  depth ' .. (#s.frames - 1) .. ' '
+  local dirty = vim.deep_equal(s.root, s.saved) and '' or ' [+]'
+  local buf = s.edit and s.edit.buf or s.buf
+  vim.b[buf].recursive_vim_status = { text = text .. dirty, position = suffix }
+  return text:gsub('%%', '%%%%') .. dirty .. '%=' .. suffix
+end
+
+local managed_options = { number = false, relativenumber = false, wrap = false, signcolumn = 'no',
+  foldcolumn = '0', cursorline = false, list = false, spell = false, scrolloff = 0, sidescrolloff = 0 }
+local function restore_window(win, saved)
+  if not api.nvim_win_is_valid(win) then return end
+  for key, value in pairs(saved or window_states[win] or {}) do vim.wo[win][key] = value end
+  window_states[win] = nil
+end
+local function window_options(s)
+  if not window_states[s.win] then
+    local saved = { statusline = vim.wo[s.win].statusline }
+    for key in pairs(managed_options) do saved[key] = vim.wo[s.win][key] end
+    window_states[s.win] = saved
+  end
+  for key, value in pairs(managed_options) do vim.wo[s.win][key] = value end
+end
+
+local function render(s)
+  if not api.nvim_buf_is_valid(s.buf) or not api.nvim_win_is_valid(s.win) or s.edit
+    or api.nvim_win_get_buf(s.win) ~= s.buf then return end
+  local f, current = frame(s), node(s)
+  local width, height = api.nvim_win_get_width(s.win), api.nvim_win_get_height(s.win)
+  local scalar = #s.frames > 1 and (not current or current.kind == 'text') and f.row == 1 and f.col == 1
+  local lines, highlights = {}, {}
+  s.scalar = scalar
+  if scalar then
+    lines = vim.split(current and current.text or '', '\n', { plain = true })
+    s.layout = { row = 0, col = 0, width = width }
+  else
+    local gutter = math.min(8, #tostring(math.max(f.row, f.top + height)) + 2, math.max(0, width - 3))
+    local cellwidth = math.max(3, math.min(config.column_width, math.max(3, width - gutter)))
+    local visible_cols = math.max(1, math.floor((width - gutter) / cellwidth))
+    local visible_rows = math.max(1, height - 1)
+    f.top = math.min(f.top, f.row)
+    f.left = math.min(f.left, f.col)
+    if f.row >= f.top + visible_rows then f.top = f.row - visible_rows + 1 end
+    if f.col >= f.left + visible_cols then f.left = f.col - visible_cols + 1 end
+    local header = string.rep(' ', gutter)
+    for col = f.left, f.left + visible_cols - 1 do header = header .. fit(model.column(col), cellwidth) end
+    lines[1] = header
+    highlights[#highlights + 1] = { 'RecursiveVimHeader', 0, 0, #header }
+    for row = f.top, f.top + visible_rows - 1 do
+      local line = fit(tostring(row), gutter)
+      highlights[#highlights + 1] = { 'RecursiveVimHeader', #lines, 0, #line }
+      for col = f.left, f.left + visible_cols - 1 do
+        local cell = model.cell(current, row, col)
+        local start = #line
+        line = line .. fit(cell_label(cell), cellwidth - 1) .. ' '
+        if cell and cell.kind == 'sheet' then highlights[#highlights + 1] = { 'RecursiveVimSheet', #lines, start, #line - 1 } end
+        if row == f.row and col == f.col then
+          highlights[#highlights + 1] = { 'RecursiveVimSelected', #lines, start, #line - 1 }
+          s.layout = { row = row - f.top + 1, col = start, screen_col = gutter + (col - f.left) * cellwidth, width = cellwidth - 1 }
+        end
+      end
+      lines[#lines + 1] = line
+    end
+  end
+  vim.bo[s.buf].modifiable = true
+  api.nvim_buf_set_lines(s.buf, 0, -1, false, lines)
+  api.nvim_buf_clear_namespace(s.buf, namespace, 0, -1)
+  for _, h in ipairs(highlights) do
+    api.nvim_buf_set_extmark(s.buf, namespace, h[2], h[3], { end_col = h[4], hl_group = h[1], hl_mode = 'combine', priority = h[1] == 'RecursiveVimSelected' and 90 or 100 })
+  end
+  vim.bo[s.buf].modifiable = false
+  vim.bo[s.buf].modified = not vim.deep_equal(s.root, s.saved)
+  window_options(s)
+  vim.wo[s.win].statusline = status(s)
+  local line = math.min(s.layout.row + 1, #lines)
+  api.nvim_win_set_cursor(s.win, { line, math.min(s.layout.col, #lines[line]) })
+  api.nvim_win_call(s.win, function() vim.fn.winrestview({ topline = 1, leftcol = 0 }) end)
+end
+
+local function change(s, operation)
+  local before = snapshot(s)
+  operation()
+  if not vim.deep_equal(before.root, s.root) then
+    s.undo[#s.undo + 1], s.redo = before, {}
+  end
+  vim.bo[s.buf].modified = not vim.deep_equal(s.root, s.saved)
+  render(s)
+end
+
+local function set_cell(s, value)
+  change(s, function() s.root = model.set(s.root, selected_path(s), value) end)
+end
+
+local function move(s, dr, dc, count)
+  local f = frame(s)
+  f.row = math.max(1, math.min(1000000000, f.row + dr * count))
+  f.col = math.max(1, math.min(1000000000, f.col + dc * count))
+  render(s)
+end
+
+local function enter(s)
+  s.frames[#s.frames + 1] = { path = selected_path(s), row = 1, col = 1, top = 1, left = 1 }
+  render(s)
+end
+
+local function leave(s)
+  if #s.frames > 1 then table.remove(s.frames); render(s) end
+end
+
+local function shift(s, axis, delta, after)
+  change(s, function()
+    local f = frame(s)
+    local at = (axis == 1 and f.row or f.col) + (after and 1 or 0)
+    s.root = model.set(s.root, f.path, model.shift(node(s), axis, at, delta))
+    if after then
+      if axis == 1 then f.row = at else f.col = at end
+    end
+  end)
+end
+
+local function history(s, source, destination)
+  local previous = table.remove(s[source])
+  if previous then
+    s[destination][#s[destination] + 1] = snapshot(s)
+    s.root, s.frames = previous.root, previous.frames
+    render(s)
+  end
+end
+
+local function finish_edit(s, cancel)
+  local edit = s.edit
+  if not edit then return end
+  local value = table.concat(api.nvim_buf_get_lines(edit.buf, 0, -1, false), '\n')
+  s.edit = nil
+  vim.cmd.stopinsert()
+  if edit.floating and api.nvim_win_is_valid(edit.win) then api.nvim_win_close(edit.win, true) end
+  if api.nvim_win_is_valid(s.win) then
+    if not edit.floating then restore_window(s.win, edit.window_options) end
+    api.nvim_win_set_buf(s.win, s.buf)
+    api.nvim_set_current_win(s.win)
+  end
+  if not cancel then
+    local old = selected(s)
+    if old and old.kind == 'sheet' then
+      local renamed = vim.deepcopy(old)
+      renamed.name = value
+      set_cell(s, renamed)
+    else
+      set_cell(s, model.text(value))
+    end
+  end
+  if edit.transaction then
+    local transaction = edit.transaction
+    while #s.undo > transaction.undo_count do table.remove(s.undo) end
+    if cancel then
+      s.root, s.frames, s.redo = transaction.before.root, transaction.before.frames, transaction.redo
+    elseif not vim.deep_equal(transaction.before.root, s.root) then
+      s.undo[#s.undo + 1] = transaction.before
+    end
+  end
+  render(s)
+  if api.nvim_buf_is_valid(edit.buf) then api.nvim_buf_delete(edit.buf, { force = true }) end
+end
+
+local function edit(s, append, replace)
+  local cell = selected(s)
+  local value = replace and '' or (cell and (cell.kind == 'sheet' and cell.name or cell.text) or '')
+  local buf = api.nvim_create_buf(false, true)
+  api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(value, '\n', { plain = true }))
+  vim.bo[buf].filetype = 'recursive-vim-text'
+  vim.bo[buf].buftype = 'acwrite'
+  vim.bo[buf].bufhidden = 'hide'
+  api.nvim_buf_set_name(buf, 'recursive-vim-edit://' .. buf)
+  local floating = not s.scalar
+  local win = s.win
+  local previous_options = vim.deepcopy(window_states[s.win])
+  if floating then
+    local layout = s.layout
+    win = api.nvim_open_win(buf, true, { relative = 'win', win = s.win,
+      row = layout.row, col = layout.screen_col or layout.col, width = math.max(1, layout.width),
+      height = math.min(math.max(1, #api.nvim_buf_get_lines(buf, 0, -1, false)), math.max(1, api.nvim_win_get_height(s.win) - layout.row)),
+      style = 'minimal', border = 'none', zindex = 60 })
+  else api.nvim_win_set_buf(win, buf) end
+  s.edit = { buf = buf, win = win, floating = floating, window_options = previous_options }
+  api.nvim_create_autocmd('BufWriteCmd', { buffer = buf, callback = guarded(function() M.save(s, nil, vim.v.cmdbang == 1) end) })
+  vim.wo[win].wrap = true
+  vim.wo[win].statusline = status(s, cell and cell.kind == 'sheet' and 'rename' or 'insert')
+  local opts = { buffer = buf, silent = true }
+  for _, key in ipairs({ '<Esc>', 'jj', '<C-c>' }) do
+    vim.keymap.set('i', key, function() finish_edit(s) end, opts)
+  end
+  vim.keymap.set('n', '<Esc>', function() finish_edit(s) end, opts)
+  vim.keymap.set({ 'i', 'n' }, '<C-s>', function() finish_edit(s); M.save(s) end, opts)
+  vim.keymap.set({ 'i', 'n' }, '<C-q>', function() finish_edit(s, true) end, opts)
+  api.nvim_create_autocmd('WinClosed', { pattern = tostring(win), once = true, callback = function()
+    if s.edit and s.edit.buf == buf then vim.schedule(function() if s.edit and s.edit.buf == buf then finish_edit(s) end end) end
+  end })
+  api.nvim_create_autocmd('TextChangedI', { buffer = buf, callback = function()
+    if not s.edit or not floating or not api.nvim_win_is_valid(win) then return end
+    api.nvim_win_set_height(win, math.min(api.nvim_buf_line_count(buf), math.max(1, api.nvim_win_get_height(s.win) - s.layout.row)))
+  end })
+  local last = api.nvim_buf_line_count(buf)
+  api.nvim_win_set_cursor(win, append and { last, #api.nvim_buf_get_lines(buf, last - 1, last, false)[1] } or { 1, 0 })
+  vim.cmd(append and 'startinsert!' or 'startinsert')
+end
+
+local function insert(s, axis, after)
+  local transaction = { before = snapshot(s), undo_count = #s.undo, redo = vim.deepcopy(s.redo) }
+  shift(s, axis, 1, after)
+  edit(s)
+  s.edit.transaction = transaction
+end
+
+function M.save(s, path, force)
+  s = s or sessions[api.nvim_get_current_buf()]
+  assert(s, 'No active sheet')
+  if s.edit then finish_edit(s) end
+  path = path or s.path
+  assert(path and not path:find('recursive%-vim://'), 'Choose a filename with :w filename.rsheet')
+  path = vim.fn.fnamemodify(path, ':p')
+  local baseline = path == s.path and s.baseline or nil
+  s.baseline = storage.write(path, s.root, baseline, force)
+  s.path, s.saved = path, vim.deepcopy(s.root)
+  api.nvim_buf_set_name(s.buf, path)
+  render(s)
+end
+
+local function help(s)
+  local lines = {
+    'Recursive Vim', '',
+    'hjkl / arrows    Move between cells; counts supported',
+    'i / a           Edit / append text, or rename a sheet',
+    'Esc / jj        Finish editing',
+    'Ctrl-q          Cancel the active edit',
+    'Enter           Focus a cell or open a nested sheet',
+    'Esc             Return to the parent sheet',
+    config.mappings.row .. ' / ' .. config.mappings.column .. '           Insert row below / column right',
+    '[r / [c         Insert row / column before selection',
+    'dr / dc         Delete row / column',
+    'x / Delete      Clear selected cell',
+    'yy / p          Copy / paste a cell, including its sheet',
+    'u / Ctrl-r      Undo / redo document changes',
+    'gg / G / 0 / $  First/last populated row or column',
+    'Ctrl-d / Ctrl-u Half-page down / up',
+    ':w / Ctrl-s     Save; :w filename.rsheet chooses a file',
+    ':q / :wq        Close / save and close', '',
+    'Empty navigation is temporary. Writing a second position',
+    'inside a focused text cell makes it a nested sheet.',
+    'Sheet names use a distinct text color.', '', 'Esc or q closes help.',
+  }
+  local buf = api.nvim_create_buf(false, true)
+  api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  local win = api.nvim_open_win(buf, true, { relative = 'editor', style = 'minimal', border = 'single',
+    row = 1, col = 1, width = math.max(1, math.min(62, vim.o.columns - 4)), height = math.max(1, math.min(#lines, vim.o.lines - 5)), title = ' Editor Help ' })
+  vim.bo[buf].modifiable = false
+  vim.bo[buf].bufhidden = 'wipe'
+  vim.wo[win].wrap = true
+  for _, key in ipairs({ '<Esc>', 'q' }) do vim.keymap.set('n', key, function() api.nvim_win_close(win, true); render(s) end, { buffer = buf }) end
+end
+
+local function bindings(s)
+  local function map(keys, fn, desc)
+    vim.keymap.set('n', keys, guarded(function() s.win = api.nvim_get_current_win(); fn() end), { buffer = s.buf, silent = true, desc = desc })
+  end
+  for _, motion in ipairs({ { 'h', '<Left>', 0, -1 }, { 'j', '<Down>', 1, 0 }, { 'k', '<Up>', -1, 0 }, { 'l', '<Right>', 0, 1 } }) do
+    for index = 1, 2 do map(motion[index], function() move(s, motion[3], motion[4], vim.v.count1) end, 'Move between cells') end
+  end
+  map('i', function() edit(s) end, 'Edit cell or sheet name')
+  map('a', function() edit(s, true) end, 'Append to cell or sheet name')
+  map('s', function() edit(s, false, true) end, 'Replace cell text or sheet name')
+  map('<CR>', function() enter(s) end, 'Focus selected cell')
+  map('<Esc>', function() leave(s) end, 'Return to parent sheet')
+  map(config.mappings.row, function() insert(s, 1, true) end, 'Insert row below')
+  map(config.mappings.column, function() insert(s, 2, true) end, 'Insert column right')
+  map('[r', function() insert(s, 1, false) end, 'Insert row before')
+  map('[c', function() insert(s, 2, false) end, 'Insert column before')
+  map('dr', function() shift(s, 1, -1) end, 'Delete row')
+  map('dc', function() shift(s, 2, -1) end, 'Delete column')
+  for _, key in ipairs({ 'x', '<Del>' }) do map(key, function() set_cell(s, nil) end, 'Clear selected cell') end
+  map('yy', function() clipboard = vim.deepcopy(selected(s)) end, 'Copy selected cell')
+  map('p', function() if clipboard then set_cell(s, vim.deepcopy(clipboard)) end end, 'Paste copied cell')
+  map('u', function() history(s, 'undo', 'redo') end, 'Undo document change')
+  map('<C-r>', function() history(s, 'redo', 'undo') end, 'Redo document change')
+  map('gg', function() frame(s).row = math.max(1, vim.v.count); render(s) end, 'Go to first or counted row')
+  map('G', function() frame(s).row = vim.v.count > 0 and vim.v.count or model.extent(node(s)); render(s) end, 'Go to last or counted row')
+  map('0', function() frame(s).col = 1; render(s) end, 'Go to first column')
+  map('$', function() local _, cols = model.extent(node(s)); frame(s).col = cols; render(s) end, 'Go to last populated column')
+  map('<C-d>', function() move(s, math.max(1, math.floor(api.nvim_win_get_height(s.win) / 2)), 0, vim.v.count1) end, 'Move half page down')
+  map('<C-u>', function() move(s, -math.max(1, math.floor(api.nvim_win_get_height(s.win) / 2)), 0, vim.v.count1) end, 'Move half page up')
+  map('<C-s>', function() M.save(s) end, 'Save sheet')
+  map('?', function() help(s) end, 'Show editor help')
+end
+
+function M.open(path)
+  path = path and path ~= '' and vim.fn.fnamemodify(path, ':p') or nil
+  for _, s in pairs(sessions) do
+    if path and s.path == path and api.nvim_buf_is_valid(s.buf) then
+      api.nvim_set_current_buf(s.buf); s.win = api.nvim_get_current_win(); render(s); return s
+    end
+  end
+  local root, baseline = model.sheet(), nil
+  if path then root, baseline = storage.read(path) end
+  local buf = api.nvim_create_buf(true, false)
+  local s = { buf = buf, win = api.nvim_get_current_win(), root = root, saved = vim.deepcopy(root),
+    path = path, baseline = baseline, frames = { { path = {}, row = 1, col = 1, top = 1, left = 1 } }, undo = {}, redo = {} }
+  sessions[buf] = s
+  api.nvim_buf_set_name(buf, path or ('recursive-vim://new/' .. buf))
+  vim.bo[buf].buftype = 'acwrite'
+  vim.bo[buf].bufhidden = 'hide'
+  vim.bo[buf].swapfile = false
+  vim.bo[buf].filetype = 'recursive-vim'
+  api.nvim_set_current_buf(buf)
+  bindings(s)
+  api.nvim_create_autocmd('BufWriteCmd', { buffer = buf, callback = guarded(function(ev) M.save(s, ev.match, vim.v.cmdbang == 1) end) })
+  api.nvim_create_autocmd('BufWinEnter', { buffer = buf, callback = function() s.win = api.nvim_get_current_win(); render(s) end })
+  api.nvim_create_autocmd('BufWinLeave', { buffer = buf, callback = function() restore_window(api.nvim_get_current_win()) end })
+  api.nvim_create_autocmd('BufWipeout', { buffer = buf, callback = function() sessions[buf] = nil end })
+  render(s)
+  return s
+end
+
+function M.setup(options)
+  config = vim.tbl_deep_extend('force', config, options or {})
+  assert(type(config.column_width) == 'number' and config.column_width >= 3, 'Column width must be at least three')
+  for name, group in pairs({ RecursiveVimHeader = 'Comment', RecursiveVimSheet = 'Directory', RecursiveVimSelected = 'CursorLine' }) do
+    api.nvim_set_hl(0, name, { link = group, default = true })
+  end
+  api.nvim_create_user_command('RecursiveVim', guarded(function(args) M.open(args.args) end), { nargs = '?', complete = 'file', desc = 'Open recursive sheet' })
+end
+
+api.nvim_create_autocmd('VimResized', { callback = function()
+  for _, s in pairs(sessions) do render(s) end
+end })
+
+return M

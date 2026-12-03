@@ -18,3 +18,4 @@
 - Check third-party configuration ownership before reusing tables: loaders may mutate section definitions. Derive independently loaded sections from one definition using a deep copy, and validate with the real dependency.
 - Headless and terminal harnesses must explicitly initialize plugins when using a clean startup, verify readiness before sending input, and exit disposable modified buffers explicitly after assertions.
 - Atomic replacement must restore existing permissions explicitly after creation; creation modes alone are filtered by the process umask. Exercise permission preservation under a restrictive umask.
+- Every write entry point, including transient cell editors, must share conflict detection, explicit overwrite intent and failed-save preservation through the owning serializer.
