@@ -44,6 +44,20 @@ local function run()
       equal(view.root, model.sheet(), 'Visible expansion never allocates document cells')
     end
   end
+  for _, columns in ipairs({ 79, 84, 100 }) do
+    vim.o.columns, vim.o.lines = columns, 20
+    local edge = new()
+    local width = vim.api.nvim_win_get_width(edge.win)
+    local target = math.floor((width - 3) / 22) + 1
+    keys((target - 1) .. 'linote<Esc>0')
+    local lines = vim.api.nvim_buf_get_lines(edge.buf, 0, -1, false)
+    assert(lines[1]:find(model.column(target), 1, true), 'A partial edge column must be visible before navigation')
+    assert(lines[2]:find('note', 1, true), 'Populated content must use remaining right-edge space')
+    equal(edge.frames[1].left, 1, 'Available right-edge space avoids unnecessary horizontal scrolling')
+    for _, line in ipairs(lines) do assert(vim.fn.strdisplaywidth(line) <= width, 'Rendered rows must fit the actual window') end
+    keys((target - 1) .. 'li<C-q>')
+    equal(cell(edge, 1, target), text('note'), 'Editing a partial column preserves its content')
+  end
   vim.o.columns, vim.o.lines = 120, 40
   for _, word in ipairs({ 'orchard', '海辺', 'two words', 'percent % label', 'first line\nsecond line' }) do
     local direct = new()

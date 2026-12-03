@@ -109,7 +109,8 @@ local function render(s)
     rows, cols = math.max(rows, f.row), math.max(cols, f.col)
     local gutter = math.min(8, #tostring(rows) + 2, math.max(0, width - 3))
     local cellwidth = math.max(1, math.min(config.column_width, width - gutter))
-    local visible_cols = math.max(1, math.floor((width - gutter) / cellwidth))
+    local visible_cols = math.max(1, math.ceil((width - gutter) / cellwidth))
+    local function column_width(col) return math.min(cellwidth, width - gutter - (col - f.left) * cellwidth) end
     local visible_rows = math.max(1, height - 1)
     f.top = math.min(f.top, f.row)
     f.left = math.min(f.left, f.col)
@@ -118,7 +119,7 @@ local function render(s)
     local last_row = math.min(rows, f.top + visible_rows - 1)
     local last_col = math.min(cols, f.left + visible_cols - 1)
     local header = string.rep(' ', gutter)
-    for col = f.left, last_col do header = header .. fit(model.column(col), cellwidth) end
+    for col = f.left, last_col do header = header .. fit(model.column(col), column_width(col)) end
     lines[1] = header
     highlights[#highlights + 1] = { 'RecursiveVimHeader', 0, 0, #header }
     for row = f.top, last_row do
@@ -127,11 +128,12 @@ local function render(s)
       for col = f.left, last_col do
         local cell = model.cell(current, row, col)
         local start = #line
-        line = line .. fit(cell_label(cell), cellwidth - 1) .. ' '
+        local available = column_width(col)
+        line = line .. fit(cell_label(cell), available - 1) .. ' '
         if cell and cell.kind == 'sheet' then highlights[#highlights + 1] = { 'RecursiveVimSheet', #lines, start, #line - 1 } end
         if row == f.row and col == f.col then
           highlights[#highlights + 1] = { 'RecursiveVimSelected', #lines, start, #line - 1 }
-          s.layout = { row = row - f.top + 1, col = start, screen_col = gutter + (col - f.left) * cellwidth, width = cellwidth - 1 }
+          s.layout = { row = row - f.top + 1, col = start, screen_col = gutter + (col - f.left) * cellwidth, width = available - 1 }
         end
       end
       lines[#lines + 1] = line

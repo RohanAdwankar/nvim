@@ -5,6 +5,7 @@
 - Editing the origin of a virtual sheet edits the original text. Writing another position promotes it to a sheet while retaining the origin text.
 - Navigation beyond populated bounds is temporary. Persist populated positions only, including meaningful gaps between them.
 - Visible row and column labels must stop at the greater of populated bounds and the current cursor position, clipped to the viewport. Window size must never invent extra grid dimensions. Validate visible expansion and contraction as well as saved content on both axes.
+- Render populated columns in the remaining right-edge space even when a full configured column does not fit. Clip their contents and editing geometry to the available display width; verify partial edge columns before navigation as well as after scrolling and resizing.
 - In the parent view, editing a sheet cell renames it. Opening it preserves its children.
 - Escape leaves insert mode first, then the focused view. Returning restores the parent selection and viewport.
 - Show sheet names in a distinct color and nesting names with cell coordinates in the status line.
