@@ -17,6 +17,8 @@ root.cells['20:4'].name = 'Nested | name\nwith spaces  '
 local raw = roundtrip(root)
 local changed = codec.decode(raw:gsub('Nested value', 'Edited elsewhere'))
 assert(changed.cells['20:4'].cells['3:5'].text == 'Edited elsewhere', 'Table contents are the authoritative saved data')
+local escaped = codec.decode(raw:gsub('Nested value', 'Pipe \\| value'))
+assert(escaped.cells['20:4'].cells['3:5'].text == 'Pipe | value', 'Standard Markdown pipe escapes remain editable')
 roundtrip(model.sheet())
 roundtrip(model.set(model.sheet(), { { 1000000000, 1000000000 } }, model.text('Sparse corner')))
 math.randomseed(2718)

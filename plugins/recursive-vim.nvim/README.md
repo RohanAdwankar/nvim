@@ -4,7 +4,7 @@ A recursive grid editor inside Neovim. Cells hold text or a named sheet. Opening
 
 ## Getting Started
 
-This configuration loads the bundled plugin automatically. `:sheet` opens a new document; `:sheet filename.rsheet` opens a saved document. Use `:w filename.rsheet` to save, then `:w`, `:wq`, or `Ctrl-s` as usual. `?` opens help.
+This configuration loads the bundled plugin automatically. `:sheet` opens a new document; `:sheet filename.sheet` opens a saved document. Opening a `.sheet` file normally, including at startup or with `:edit`, opens the sheet view automatically. Use `:w filename.sheet` to save, then `:w`, `:wq`, or `Ctrl-s` as usual. `?` opens help.
 
 ## Editor Controls
 
@@ -60,6 +60,8 @@ Name: Project notes
 
 An ordinary Markdown viewer displays both tables and the link between them. Literal pipes and HTML characters use character entities; Markdown punctuation is escaped, and line breaks use `<br>`. Leading/trailing spaces and control characters use numeric entities for lossless round trips. Preserve coordinate headers, section headings, the format marker and linked section identities when editing the source. Invalid or disconnected structures are rejected rather than silently dropping data.
 
+The [example document](examples/notes.sheet) contains nested tables and multiline text. Malformed files remain visible as editable source. Automatic opening preserves unsaved source changes; saving repaired source or reloading a repaired file retries the sheet view. Native reload reads the file again, including changes made by another editor.
+
 ## Plugin Settings
 
 Requires Neovim 0.11 or later. The plugin has no runtime dependencies. Its insert buffers use actual Neovim text editing. Settings can override the default column width and insertion bindings:
@@ -79,4 +81,4 @@ Run the behavior checks from the configuration root with `nvim --headless -u NON
 
 The optional terminal capture harness uses `uv run plugins/recursive-vim.nvim/tests/capture.py /path/to/nvim /path/to/private-output`. It captures real terminal output for visual inspection. These tools are separate from the editor's commands.
 
-`tests/model.lua` and `tests/storage.lua` check the model and file invariants independently. `tests/integration.lua` runs with this full configuration loaded and verifies lualine breadcrumbs, sheet colors and existing commands. `uv run plugins/recursive-vim.nvim/tests/demo.py /path/to/nvim /path/to/demo.mp4 /path/to/private-evidence` records an actual terminal session with visible keystrokes, captures read-only state checkpoints and verifies the saved document before completing. Inspect its screenshots, `keys.json` and `acceptance.json` against the accepted interactions before reporting acceptance.
+`tests/model.lua`, `tests/storage.lua` and `tests/markdown.lua` check model, atomic storage and readable-format invariants. `tests/files.lua` checks native opening, startup, reload, malformed-source preservation and no-plugin readability. `tests/integration.lua` runs with this full configuration loaded and verifies lualine breadcrumbs, sheet colors and existing commands. `uv run plugins/recursive-vim.nvim/tests/demo.py /path/to/nvim /path/to/demo.mp4 /path/to/private-evidence` records an actual terminal session with visible keystrokes, captures read-only state checkpoints and verifies the saved document before completing. Inspect its screenshots, `keys.json` and `acceptance.json` against the accepted interactions before reporting acceptance.

@@ -347,7 +347,7 @@ function M.save(s, path, force)
   if path and (vim.startswith(path, 'recursive-vim://') or vim.startswith(path, 'recursive-vim-edit://')) then path = nil end
   path = path or s.path
   if not path then
-    vim.notify('Use :w filename.rsheet to save this sheet.', vim.log.levels.WARN, { title = 'Save Sheet' })
+    vim.notify('Use :w filename.sheet to save this sheet.', vim.log.levels.WARN, { title = 'Save Sheet' })
     return false
   end
   path = vim.fn.fnamemodify(path, ':p')
@@ -377,7 +377,7 @@ local function help(s)
     'u / Ctrl-r      Undo / redo document changes',
     'gg / G / 0 / $  First/last populated row or column',
     'Ctrl-d / Ctrl-u Half-page down / up',
-    ':w / Ctrl-s     Save; :w filename.rsheet chooses a file',
+    ':w / Ctrl-s     Save; :w filename.sheet chooses a file',
     ':q / :wq        Close / save and close', '',
     'Empty navigation is temporary. Writing a second position',
     'inside a focused text cell makes it a nested sheet.',
@@ -438,7 +438,7 @@ local function bindings(s)
   map('?', function() help(s) end, 'Show editor help')
 end
 
-function M.open(path)
+function M.open(path, buf)
   local win = api.nvim_get_current_win()
   local original_options = vim.deepcopy(window_states[win] or capture_window(win))
   path = path and path ~= '' and vim.fn.fnamemodify(path, ':p') or nil
@@ -452,11 +452,17 @@ function M.open(path)
   end
   local root, baseline = model.sheet(), nil
   if path then root, baseline = storage.read(path) end
-  local buf = api.nvim_create_buf(true, false)
+  if not buf and path then
+    for _, candidate in ipairs(api.nvim_list_bufs()) do
+      if api.nvim_buf_get_name(candidate) == path then buf = candidate; break end
+    end
+  end
+  assert(not buf or not vim.bo[buf].modified, 'Save source edits before opening this file as a sheet')
+  buf = buf or api.nvim_create_buf(true, false)
   local s = { buf = buf, win = api.nvim_get_current_win(), root = root, saved = vim.deepcopy(root),
     path = path, baseline = baseline, frames = { { path = {}, row = 1, col = 1, top = 1, left = 1 } }, undo = {}, redo = {} }
   sessions[buf] = s
-  api.nvim_buf_set_name(buf, path or ('recursive-vim://new/' .. buf))
+  if not path or api.nvim_buf_get_name(buf) ~= path then api.nvim_buf_set_name(buf, path or ('recursive-vim://new/' .. buf)) end
   vim.bo[buf].buftype = 'acwrite'
   vim.bo[buf].bufhidden = 'hide'
   vim.bo[buf].swapfile = false
@@ -465,6 +471,16 @@ function M.open(path)
   window_states[win] = original_options
   bindings(s)
   api.nvim_create_autocmd('BufWriteCmd', { buffer = buf, callback = write_handler(s) })
+  api.nvim_create_autocmd('BufReadCmd', { buffer = buf, callback = guarded(function(event)
+    assert(not vim.startswith(event.match, 'recursive-vim://'), 'Save this sheet with a filename before reloading')
+    local loaded, raw = storage.read(event.match)
+    if s.edit then finish_edit(s) end
+    s.root, s.saved, s.baseline, s.path = loaded, vim.deepcopy(loaded), raw, event.match
+    s.undo, s.redo = {}, {}
+    while #s.frames > 1 and not model.get(loaded, frame(s).path) do table.remove(s.frames) end
+    render(s)
+    api.nvim_exec_autocmds('BufReadPost', { buffer = buf })
+  end) })
   api.nvim_create_autocmd({ 'BufWinEnter', 'WinEnter' }, { buffer = buf, callback = function()
     if s.opening_window then return end
     local entered = api.nvim_get_current_win()
@@ -494,6 +510,16 @@ function M.setup(options)
 end
 
 api.nvim_create_autocmd('CmdlineChanged', { callback = function() expand_sheet_command(false) end })
+api.nvim_create_autocmd({ 'BufReadPost', 'BufNewFile', 'BufWinEnter', 'BufWritePost' }, { pattern = '*.sheet', callback = function(event)
+  if sessions[event.buf] or vim.bo[event.buf].modified or api.nvim_win_get_buf(0) ~= event.buf or vim.fn.win_gettype() == 'autocmd' then return end
+  if event.event == 'BufReadPost' or event.event == 'BufWritePost' then vim.b[event.buf].recursive_vim_load_error = nil end
+  if vim.b[event.buf].recursive_vim_load_error then return end
+  local ok, err = pcall(M.open, api.nvim_buf_get_name(event.buf), event.buf)
+  if not ok then
+    vim.b[event.buf].recursive_vim_load_error = true
+    report(err)
+  end
+end })
 api.nvim_create_autocmd({ 'VimResized', 'WinResized' }, { callback = function()
   for _, s in pairs(sessions) do render(s) end
 end })

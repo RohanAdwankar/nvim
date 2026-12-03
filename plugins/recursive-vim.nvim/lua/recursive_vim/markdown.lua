@@ -97,8 +97,15 @@ end
 local function fields(line)
   line = vim.trim(line)
   assert(line:sub(1, 1) == '|' and line:sub(-1) == '|', 'Expected Markdown table row')
-  local result = vim.split(line:sub(2, -2), '|', { plain = true })
-  for index, value in ipairs(result) do result[index] = vim.trim(value) end
+  local result, value, escaped = {}, {}, false
+  for index = 2, #line do
+    local char = line:sub(index, index)
+    if char == '|' and not escaped then
+      result[#result + 1], value = vim.trim(table.concat(value)), {}
+    else value[#value + 1] = char end
+    escaped = char == '\\' and not escaped
+  end
+  assert(#value == 0, 'Missing closing table separator')
   return result
 end
 
