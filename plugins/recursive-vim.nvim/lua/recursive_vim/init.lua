@@ -5,6 +5,7 @@ local sessions, clipboard = {}, nil
 local window_states = {}
 local namespace = api.nvim_create_namespace('recursive-vim')
 local config = { column_width = 22, mappings = { row = 'o', column = 'O' } }
+local finish_edit
 
 local function frame(s) return s.frames[#s.frames] end
 local function node(s) return model.get(s.root, frame(s).path) end
@@ -22,6 +23,13 @@ local function guarded(fn)
     local ok, err = pcall(fn, ...)
     if not ok then report(err) end
   end
+end
+local function open_window(s, buf, options)
+  s.opening_window = true
+  local ok, win = pcall(api.nvim_open_win, buf, true, options)
+  s.opening_window = nil
+  if not ok then error(win) end
+  return win
 end
 local function display(value)
   return value:gsub('[%c]', ' ')
@@ -58,16 +66,19 @@ end
 
 local managed_options = { number = false, relativenumber = false, wrap = false, signcolumn = 'no',
   foldcolumn = '0', cursorline = false, list = false, spell = false, scrolloff = 0, sidescrolloff = 0 }
-local function restore_window(win, saved)
+local function capture_window(win)
+  local saved = { statusline = vim.wo[win].statusline }
+  for key in pairs(managed_options) do saved[key] = vim.wo[win][key] end
+  return saved
+end
+local function restore_window(win)
   if not api.nvim_win_is_valid(win) then return end
-  for key, value in pairs(saved or window_states[win] or {}) do vim.wo[win][key] = value end
+  for key, value in pairs(window_states[win] or {}) do vim.wo[win][key] = value end
   window_states[win] = nil
 end
 local function window_options(s)
   if not window_states[s.win] then
-    local saved = { statusline = vim.wo[s.win].statusline }
-    for key in pairs(managed_options) do saved[key] = vim.wo[s.win][key] end
-    window_states[s.win] = saved
+    window_states[s.win] = capture_window(s.win)
   end
   for key, value in pairs(managed_options) do vim.wo[s.win][key] = value end
 end
@@ -132,6 +143,7 @@ local function render(s)
 end
 
 local function change(s, operation)
+  if s.edit then finish_edit(s) end
   local before = snapshot(s)
   operation()
   if not vim.deep_equal(before.root, s.root) then
@@ -141,8 +153,12 @@ local function change(s, operation)
   render(s)
 end
 
+local function set_at(s, path, value)
+  change(s, function() s.root = model.set(s.root, path, value) end)
+end
+
 local function set_cell(s, value)
-  change(s, function() s.root = model.set(s.root, selected_path(s), value) end)
+  set_at(s, selected_path(s), value)
 end
 
 local function move(s, dr, dc, count)
@@ -173,6 +189,7 @@ local function shift(s, axis, delta, after)
 end
 
 local function history(s, source, destination)
+  if s.edit then finish_edit(s) end
   local previous = table.remove(s[source])
   if previous then
     s[destination][#s[destination] + 1] = snapshot(s)
@@ -181,26 +198,30 @@ local function history(s, source, destination)
   end
 end
 
-local function finish_edit(s, cancel)
+finish_edit = function(s, cancel)
   local edit = s.edit
   if not edit then return end
   local value = table.concat(api.nvim_buf_get_lines(edit.buf, 0, -1, false), '\n')
+  local return_to_parent = api.nvim_get_current_win() == edit.win
   s.edit = nil
   vim.cmd.stopinsert()
   if edit.floating and api.nvim_win_is_valid(edit.win) then api.nvim_win_close(edit.win, true) end
-  if api.nvim_win_is_valid(s.win) then
-    if not edit.floating then restore_window(s.win, edit.window_options) end
-    api.nvim_win_set_buf(s.win, s.buf)
-    api.nvim_set_current_win(s.win)
+  if api.nvim_win_is_valid(edit.parent_win) then
+    api.nvim_win_set_buf(edit.parent_win, s.buf)
+    window_states[edit.parent_win] = edit.window_options
+    if return_to_parent then api.nvim_set_current_win(edit.parent_win) end
+    s.win = edit.parent_win
   end
+  local active = api.nvim_get_current_win()
+  if api.nvim_win_get_buf(active) == s.buf then s.win = active end
   if not cancel then
-    local old = selected(s)
+    local old = model.get(s.root, edit.path)
     if old and old.kind == 'sheet' then
       local renamed = vim.deepcopy(old)
       renamed.name = value
-      set_cell(s, renamed)
+      set_at(s, edit.path, renamed)
     else
-      set_cell(s, model.text(value))
+      set_at(s, edit.path, model.text(value))
     end
   end
   if edit.transaction then
@@ -217,6 +238,7 @@ local function finish_edit(s, cancel)
 end
 
 local function edit(s, append, replace)
+  if s.edit then finish_edit(s) end
   local cell = selected(s)
   local value = replace and '' or (cell and (cell.kind == 'sheet' and cell.name or cell.text) or '')
   local buf = api.nvim_create_buf(false, true)
@@ -226,16 +248,17 @@ local function edit(s, append, replace)
   vim.bo[buf].bufhidden = 'hide'
   api.nvim_buf_set_name(buf, 'recursive-vim-edit://' .. buf)
   local floating = not s.scalar
-  local win = s.win
+  local parent_win, path = s.win, selected_path(s)
+  local win = parent_win
   local previous_options = vim.deepcopy(window_states[s.win])
   if floating then
     local layout = s.layout
-    win = api.nvim_open_win(buf, true, { relative = 'win', win = s.win,
+    win = open_window(s, buf, { relative = 'win', win = parent_win,
       row = layout.row, col = layout.screen_col or layout.col, width = math.max(1, layout.width),
       height = math.min(math.max(1, #api.nvim_buf_get_lines(buf, 0, -1, false)), math.max(1, api.nvim_win_get_height(s.win) - layout.row)),
       style = 'minimal', border = 'none', zindex = 60 })
   else api.nvim_win_set_buf(win, buf) end
-  s.edit = { buf = buf, win = win, floating = floating, window_options = previous_options }
+  s.edit = { buf = buf, win = win, parent_win = parent_win, path = path, floating = floating, window_options = previous_options }
   api.nvim_create_autocmd('BufWriteCmd', { buffer = buf, callback = guarded(function() M.save(s, nil, vim.v.cmdbang == 1) end) })
   vim.wo[win].wrap = true
   vim.wo[win].statusline = status(s, cell and cell.kind == 'sheet' and 'rename' or 'insert')
@@ -304,7 +327,7 @@ local function help(s)
   }
   local buf = api.nvim_create_buf(false, true)
   api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-  local win = api.nvim_open_win(buf, true, { relative = 'editor', style = 'minimal', border = 'single',
+  local win = open_window(s, buf, { relative = 'editor', style = 'minimal', border = 'single',
     row = 1, col = 1, width = math.max(1, math.min(62, vim.o.columns - 4)), height = math.max(1, math.min(#lines, vim.o.lines - 5)), title = ' Editor Help ' })
   vim.bo[buf].modifiable = false
   vim.bo[buf].bufhidden = 'wipe'
@@ -346,10 +369,15 @@ local function bindings(s)
 end
 
 function M.open(path)
+  local win = api.nvim_get_current_win()
+  local original_options = vim.deepcopy(window_states[win] or capture_window(win))
   path = path and path ~= '' and vim.fn.fnamemodify(path, ':p') or nil
   for _, s in pairs(sessions) do
     if path and s.path == path and api.nvim_buf_is_valid(s.buf) then
-      api.nvim_set_current_buf(s.buf); s.win = api.nvim_get_current_win(); render(s); return s
+      api.nvim_set_current_buf(s.buf)
+      window_states[win], s.win = original_options, win
+      render(s)
+      return s
     end
   end
   local root, baseline = model.sheet(), nil
@@ -364,9 +392,18 @@ function M.open(path)
   vim.bo[buf].swapfile = false
   vim.bo[buf].filetype = 'recursive-vim'
   api.nvim_set_current_buf(buf)
+  window_states[win] = original_options
   bindings(s)
   api.nvim_create_autocmd('BufWriteCmd', { buffer = buf, callback = guarded(function(ev) M.save(s, ev.match, vim.v.cmdbang == 1) end) })
-  api.nvim_create_autocmd('BufWinEnter', { buffer = buf, callback = function() s.win = api.nvim_get_current_win(); render(s) end })
+  api.nvim_create_autocmd({ 'BufWinEnter', 'WinEnter' }, { buffer = buf, callback = function()
+    if s.opening_window then return end
+    local entered = api.nvim_get_current_win()
+    if not window_states[entered] and entered ~= s.win and api.nvim_win_is_valid(s.win) then
+      window_states[entered] = vim.deepcopy(window_states[s.win])
+    end
+    s.win = entered
+    render(s)
+  end })
   api.nvim_create_autocmd('BufWinLeave', { buffer = buf, callback = function() restore_window(api.nvim_get_current_win()) end })
   api.nvim_create_autocmd('BufWipeout', { buffer = buf, callback = function() sessions[buf] = nil end })
   render(s)
@@ -382,7 +419,7 @@ function M.setup(options)
   api.nvim_create_user_command('RecursiveVim', guarded(function(args) M.open(args.args) end), { nargs = '?', complete = 'file', desc = 'Open recursive sheet' })
 end
 
-api.nvim_create_autocmd('VimResized', { callback = function()
+api.nvim_create_autocmd({ 'VimResized', 'WinResized' }, { callback = function()
   for _, s in pairs(sessions) do render(s) end
 end })
 

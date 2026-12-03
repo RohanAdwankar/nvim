@@ -167,6 +167,24 @@ local function run()
   vim.api.nvim_set_current_buf(scoped.buf)
   keys('a suffix<Esc>')
   equal(cell(scoped), text('word suffix'), 'Returning to a hidden sheet preserves editing behavior')
+  local saved_buffer = vim.api.nvim_get_current_buf()
+  vim.cmd.enew()
+  local original_options = { number = true, relativenumber = true, wrap = true, spell = true, statusline = 'User status' }
+  for option, value in pairs(original_options) do vim.wo[option] = value end
+  local control_buffer = vim.api.nvim_get_current_buf()
+  vim.api.nvim_buf_set_lines(control_buffer, 0, -1, false, { 'Native buffer content' })
+  vim.cmd.enew()
+  assert(vim.api.nvim_get_current_buf() ~= control_buffer, 'The native control must create a distinct buffer')
+  local inherited_options = {}
+  for option in pairs(original_options) do inherited_options[option] = vim.wo[option] end
+  for option, value in pairs(original_options) do vim.wo[option] = value end
+  new()
+  keys('ifocused text<Esc><CR>a suffix<Esc><Esc>')
+  vim.cmd.enew()
+  for option, value in pairs(inherited_options) do
+    equal(vim.wo[option], value, 'Creating a new buffer after focus restores ' .. option)
+  end
+  vim.api.nvim_set_current_buf(saved_buffer)
   local draft_file = vim.fn.tempname() .. '.rsheet'
   editor.save(scoped, draft_file)
   keys('<CR>a changed<C-\\><C-n>')
@@ -189,6 +207,40 @@ local function run()
   vim.fn.delete(draft_file)
   vim.api.nvim_set_current_buf(canceled.buf)
 
+  vim.cmd.enew()
+  vim.wo.number, vim.wo.relativenumber = true, true
+  local pending = new()
+  keys('iorigin<Esc>jineighbor<Esc>ksreplacement<C-\\><C-n>')
+  local edit_window = pending.edit.win
+  equal(vim.wo[pending.edit.parent_win].number, false, 'An inline editor preserves grid styling in its still-visible parent')
+  vim.api.nvim_set_current_win(pending.edit.parent_win)
+  keys('j')
+  vim.api.nvim_set_current_win(edit_window)
+  keys('<Esc>')
+  equal(cell(pending), text('replacement'), 'A pending edit commits to its originating cell after native window navigation')
+  equal(cell(pending, 2, 1), text('neighbor'), 'A pending edit never overwrites the newly selected neighbor')
+  equal(pending.frames[1].row, 2, 'Committing a pending edit preserves the current parent selection')
+  keys('ksanother draft<C-\\><C-n>')
+  vim.api.nvim_set_current_win(pending.edit.parent_win)
+  keys('jx')
+  equal(cell(pending), text('another draft'), 'A document mutation first resolves the pending edit at its origin')
+  equal(cell(pending, 2, 1), nil, 'The following mutation applies to the selected cell')
+  keys('u')
+  equal(cell(pending, 2, 1), text('neighbor'), 'Pending edit and following mutation retain separate undo boundaries')
+
+  vim.o.columns, vim.o.lines = 120, 40
+  local shared = new()
+  keys('ishared buffer text<Esc>')
+  local wide = vim.api.nvim_buf_get_lines(shared.buf, 0, -1, false)
+  vim.cmd.vsplit()
+  vim.cmd('vertical resize 8')
+  keys('h')
+  assert(not vim.deep_equal(vim.api.nvim_buf_get_lines(shared.buf, 0, -1, false), wide), 'The split must actually render at its narrower width')
+  vim.cmd.close()
+  equal(vim.api.nvim_buf_get_lines(shared.buf, 0, -1, false), wide, 'Returning to an existing wide window redraws without another key')
+  equal(shared.win, vim.api.nvim_get_current_win(), 'The sheet tracks the actual surviving window')
+
+  vim.api.nvim_set_current_buf(canceled.buf)
   for _, dimensions in ipairs({ { 120, 40 }, { 60, 18 }, { 25, 10 }, { 8, 5 } }) do
     vim.o.columns, vim.o.lines = dimensions[1], dimensions[2]
     vim.cmd.doautocmd('VimResized')
@@ -206,6 +258,7 @@ local function run()
     local narrow = new()
     vim.cmd.vsplit()
     vim.cmd('vertical resize ' .. width)
+    equal(vim.api.nvim_win_get_width(0), width, 'The split must reach the requested test width')
     keys('jlisplit text<Esc><CR>a suffix<Esc><Esc>')
     equal(cell(narrow, 2, 2), text('split text suffix'), 'Minimum-width splits preserve navigation, editing and focus')
     keys('u')
