@@ -59,6 +59,60 @@ local function run()
     equal(cell(edge, 1, target), text('note'), 'Editing a partial column preserves its content')
   end
   vim.o.columns, vim.o.lines = 120, 40
+  for _, count in ipairs({ 1, 2, 9 }) do
+    local deletion = new()
+    keys('iupper<Esc>lione<Esc>jisecond<Esc>hithird<Esc>jifourth<Esc>')
+    local original = vim.deepcopy(deletion.root)
+    vim.v.errmsg = ''
+    keys(count .. 'dd')
+    equal(vim.v.errmsg, '', 'Sheet row deletion never edits the nonmodifiable display buffer')
+    equal(cell(deletion, 3, 1), nil, 'Deleting the trailing sheet row removes its cell')
+    equal(cell(deletion, 1, 2), text('one'), 'Row deletion preserves other populated rows and columns')
+    equal(deletion.frames[1].row, 2, 'Deleting the last row selects the previous populated row')
+    keys('u')
+    equal(deletion.root, original, 'A counted sheet deletion undoes in one step')
+    keys('<C-r>')
+    equal(cell(deletion, 3, 1), nil, 'Redo reapplies the sheet deletion')
+  end
+  local range = new()
+  keys('ihead<Esc>jikeep<Esc>jidelete<Esc>')
+  keys('dd')
+  equal(range.frames[1].row, 2, 'The number of columns never changes row selection after deletion')
+  range = new()
+  for row = 1, 5 do
+    for col = 1, 2 do
+      range.root = model.set(range.root, { { row, col } }, text(row .. ':' .. col))
+    end
+  end
+  range.root = model.set(range.root, { { 3, 2 }, { 1, 1 } }, text('nested'))
+  keys('j')
+  local original_range = vim.deepcopy(range.root)
+  keys('2dd')
+  equal(cell(range, 2, 1), text('4:1'), 'Counted deletion shifts the remaining rows together')
+  equal(cell(range, 2, 2), text('4:2'), 'Counted deletion spans every column')
+  equal(cell(range, 4, 1), nil, 'Counted deletion removes the requested range')
+  keys('u')
+  equal(range.root, original_range, 'Range deletion restores nested contents in one undo')
+  keys('999999999dd')
+  equal(model.extent(range.root), 1, 'A large count deletes sparse rows without iterating over the count')
+  keys('u')
+  equal(range.root, original_range, 'A large counted deletion remains one undo transaction')
+  for _, count in ipairs({ 1, 2, 9 }) do
+    local deletion = new()
+    keys('ifirst<CR>middle<CR>last<Esc><CR>')
+    local original = vim.deepcopy(deletion.root)
+    vim.api.nvim_win_set_cursor(deletion.win, { 2, 0 })
+    vim.v.errmsg = ''
+    keys('"a' .. count .. 'dd')
+    equal(vim.v.errmsg, '', 'Focused line deletion uses an editable native buffer')
+    equal(cell(deletion), text(count == 1 and 'first\nlast' or 'first'), 'Focused deletion removes native lines without creating a sheet')
+    equal(vim.fn.getreg('a'), count == 1 and 'middle\n' or 'middle\nlast\n', 'Native line deletion preserves the requested register')
+    equal(vim.fn.getregtype('a'), 'V', 'Native deletion preserves linewise register type')
+    keys('u')
+    equal(deletion.root, original, 'Focused line deletion participates in document undo')
+    keys('<C-r>')
+    equal(cell(deletion), text(count == 1 and 'first\nlast' or 'first'), 'Redo preserves text-cell identity')
+  end
   for _, word in ipairs({ 'orchard', '海辺', 'two words', 'percent % label', 'first line\nsecond line' }) do
     local direct = new()
     keys('i' .. word .. '<Esc>')

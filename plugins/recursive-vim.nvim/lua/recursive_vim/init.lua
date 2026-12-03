@@ -189,11 +189,11 @@ local function leave(s)
   if #s.frames > 1 then table.remove(s.frames); render(s) end
 end
 
-local function shift(s, axis, delta, after)
+local function shift(s, axis, delta, after, count)
   change(s, function()
     local f = frame(s)
     local at = (axis == 1 and f.row or f.col) + (after and 1 or 0)
-    s.root = model.set(s.root, f.path, model.shift(node(s), axis, at, delta))
+    s.root = model.set(s.root, f.path, model.shift(node(s), axis, at, delta, count))
     if after then
       if axis == 1 then f.row = at else f.col = at end
     end
@@ -249,8 +249,9 @@ finish_edit = function(s, cancel)
   if api.nvim_buf_is_valid(edit.buf) then api.nvim_buf_delete(edit.buf, { force = true }) end
 end
 
-local function edit(s, append, replace)
+local function edit(s, append, replace, normal)
   if s.edit then finish_edit(s) end
+  local cursor = normal and api.nvim_win_get_cursor(s.win)
   local cell = selected(s)
   local value = replace and '' or (cell and (cell.kind == 'sheet' and cell.name or cell.text) or '')
   local buf = api.nvim_create_buf(false, true)
@@ -293,8 +294,25 @@ local function edit(s, append, replace)
     api.nvim_win_set_height(win, math.min(api.nvim_buf_line_count(buf), math.max(1, api.nvim_win_get_height(s.win) - s.layout.row)))
   end })
   local last = api.nvim_buf_line_count(buf)
-  api.nvim_win_set_cursor(win, append and { last, #api.nvim_buf_get_lines(buf, last - 1, last, false)[1] } or { 1, 0 })
-  vim.cmd(append and 'startinsert!' or 'startinsert')
+  api.nvim_win_set_cursor(win, cursor or (append and { last, #api.nvim_buf_get_lines(buf, last - 1, last, false)[1] } or { 1, 0 }))
+  if not normal then vim.cmd(append and 'startinsert!' or 'startinsert') end
+end
+
+local function delete_rows(s, count)
+  if s.scalar then
+    local register = vim.v.register
+    edit(s, false, false, true)
+    vim.cmd.normal({ bang = true, args = { '"' .. register .. count .. 'dd' } })
+    local cursor = api.nvim_win_get_cursor(s.edit.win)
+    finish_edit(s)
+    api.nvim_win_set_cursor(s.win, cursor)
+  else
+    shift(s, 1, -1, false, count)
+    local f = frame(s)
+    local rows = model.extent(node(s))
+    f.row = math.min(f.row, rows)
+    render(s)
+  end
 end
 
 local function insert(s, axis, after)
@@ -334,7 +352,8 @@ local function help(s)
     'Esc             Return to the parent sheet',
     config.mappings.row .. ' / ' .. config.mappings.column .. '           Insert row below / column right',
     '[r / [c         Insert row / column before selection',
-    'dr / dc         Delete row / column',
+    'dd              Delete text line or sheet row; counts supported',
+    'dr / dc         Delete sheet row / column',
     'x / Delete      Clear selected cell',
     'yy / p          Copy / paste a cell, including its sheet',
     'u / Ctrl-r      Undo / redo document changes',
@@ -373,6 +392,7 @@ local function bindings(s)
   map('[r', function() insert(s, 1, false) end, 'Insert row before')
   map('[c', function() insert(s, 2, false) end, 'Insert column before')
   map('dr', function() shift(s, 1, -1) end, 'Delete row')
+  map('dd', function() delete_rows(s, vim.v.count1) end, 'Delete text line or sheet row')
   map('dc', function() shift(s, 2, -1) end, 'Delete column')
   for _, key in ipairs({ 'x', '<Del>' }) do map(key, function() set_cell(s, nil) end, 'Clear selected cell') end
   map('yy', function() clipboard = vim.deepcopy(selected(s)) end, 'Copy selected cell')

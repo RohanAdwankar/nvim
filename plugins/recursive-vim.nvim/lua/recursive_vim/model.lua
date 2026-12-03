@@ -59,8 +59,9 @@ function M.extent(node)
   return rows, cols
 end
 
-function M.shift(node, axis, at, delta)
+function M.shift(node, axis, at, delta, count)
   if not node then return nil end
+  count = count or 1
   local source = node.kind == 'sheet' and node or { cells = { ['1:1'] = node } }
   local result, changed = M.sheet(source.name), false
   for key, child in pairs(source.cells) do
@@ -68,7 +69,7 @@ function M.shift(node, axis, at, delta)
     local pos = { row, col }
     if pos[axis] >= at then
       changed = true
-      if delta < 0 and pos[axis] == at then child = nil else pos[axis] = pos[axis] + delta end
+      if delta < 0 and pos[axis] < at + count then child = nil else pos[axis] = pos[axis] + delta * count end
     end
     if child then result.cells[M.key(pos[1], pos[2])] = child end
   end

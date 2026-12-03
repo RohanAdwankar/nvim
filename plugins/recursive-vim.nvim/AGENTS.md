@@ -12,6 +12,8 @@
 - Test observable editing, nesting, navigation, undo and persistence behavior through the actual editor runtime.
 - Before claiming acceptance, reconstruct the accepted interaction model and inspect each resulting state in a real terminal. Check visual dimensions, content type, transitions, metadata, restoration and persistence separately. A test count, successful encoding or deployment receipt never substitutes for requirement-by-requirement evidence; record executed keys, rendered states, source references and remaining limits.
 - Preserve Vim editing semantics in tests and implementation: i inserts into existing content, a appends, and s replaces. Renaming uses those same operations.
+- Establish whether the visible row is a text line or a sheet row before routing editing commands. Use native Neovim operations inside a text cell to preserve registers, counts and line semantics; mutate the document model for sheet rows. Verify identical keys in both views, including undo, rather than inferring native behavior from a pane's appearance.
+- Counted structural edits must remain one document transaction and operate over populated cells, rather than iterating through every potentially empty requested row.
 - Window styling must be scoped to visible sheet buffers and restored when leaving. Rendered byte offsets and terminal display columns must be tracked separately for Unicode cells.
 - Preserve the original window baseline across transient buffer switches; re-entering a grid must not recapture its styling as user preferences. Verify restoration both to existing buffers and newly created buffers after focused edits.
 - Control scenarios must actually perform the intended lifecycle transition. Select the intended buffer and window at each scenario boundary, and verify identity changes before comparing native behavior with editor behavior; a no-op transition is not a valid control.
@@ -29,6 +31,7 @@
 - Save dependency installation and build logs privately; expose bounded failure details and concise check results.
 - Check third-party configuration ownership before reusing tables: loaders may mutate section definitions. Derive independently loaded sections from one definition using a deep copy, and validate with the real dependency.
 - Headless and terminal harnesses must explicitly initialize plugins when using a clean startup, verify readiness before sending input, and exit disposable modified buffers explicitly after assertions.
+- Concurrent runtime checks may share pinned dependencies, but must isolate writable state and temporary documents so swap files and background installers cannot turn a test-environment collision into a product conclusion.
 - Atomic replacement must restore existing permissions explicitly after creation; creation modes alone are filtered by the process umask. Exercise permission preservation under a restrictive umask.
 - Every write entry point, including transient cell editors, must share conflict detection, explicit overwrite intent and failed-save preservation through the owning serializer.
 - Native save handlers must forward explicit destinations as well as overwrite intent. Internal buffer addresses are not file destinations. Exercise save-as while an edit is active and keep unnamed or canceled saves unsaved with a concise filename hint, rather than an assertion traceback.

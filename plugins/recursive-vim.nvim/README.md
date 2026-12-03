@@ -18,7 +18,8 @@ This configuration loads the bundled plugin automatically. `:sheet` opens a new 
 | `Esc` in normal mode | Return to the parent |
 | `o`, `O` | Insert a row below or column right, then edit |
 | `[r`, `[c` | Insert a row or column before the selection |
-| `dr`, `dc` | Delete a row or column |
+| `dd` | Delete sheet rows, or text lines in focused text; counts supported |
+| `dr`, `dc` | Delete a sheet row or column |
 | `x`, `Delete` | Clear a cell |
 | `yy`, `p` | Copy and paste a cell, including its nested sheet |
 | `u`, `Ctrl-r` | Undo and redo |
