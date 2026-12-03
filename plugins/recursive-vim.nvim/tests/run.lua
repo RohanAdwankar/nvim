@@ -129,6 +129,40 @@ local function run()
   vim.fn.delete(native_file)
   vim.fn.delete(file)
 
+  for _, focus in ipairs({ false, true }) do
+    local draft = new()
+    if focus then keys('<CR>') end
+    keys('ia native draft<C-\\><C-n>')
+    local destination = vim.fn.tempname() .. ' saved sheet.rsheet'
+    vim.cmd('write ' .. vim.fn.fnameescape(destination))
+    equal(draft.path, destination, 'A native write from an active edit honors the explicit destination')
+    equal(storage.read(destination), draft.root, 'The explicit destination contains the committed draft')
+    equal(vim.bo[draft.buf].modified, false, 'Saving an active draft clears the document modified flag')
+    local original = vim.deepcopy(draft.root)
+    keys('a continued<C-\\><C-n>')
+    local renamed = vim.fn.tempname() .. ' renamed sheet.rsheet'
+    vim.cmd('write ' .. vim.fn.fnameescape(renamed))
+    equal(draft.path, renamed, 'A native save-as while editing adopts its new destination')
+    equal(storage.read(destination), original, 'Save-as leaves the previous file unchanged')
+    equal(storage.read(renamed), draft.root, 'Save-as writes the updated draft to the new file')
+    vim.fn.delete(destination)
+    vim.fn.delete(renamed)
+  end
+  local unnamed = new()
+  keys('iunsaved content<C-\\><C-n>')
+  local notifications, notify = {}, vim.notify
+  vim.notify = function(message, level, options)
+    notifications[#notifications + 1] = { message = message, level = level }
+    return notify(message, level, options)
+  end
+  local unnamed_ok, unnamed_error = pcall(vim.cmd, 'write')
+  vim.notify = notify
+  equal(unnamed_ok, true, 'An unnamed native write gives guidance without an autocommand exception: ' .. tostring(unnamed_error))
+  equal(unnamed.path, nil, 'An unnamed write does not invent a destination')
+  equal(vim.bo[unnamed.buf].modified, true, 'An unnamed write keeps unsaved content marked modified')
+  equal(cell(unnamed), text('unsaved content'), 'An unnamed write preserves the draft')
+  equal(notifications[1].level, vim.log.levels.WARN, 'The missing filename is a concise warning rather than a traceback')
+
   local inserts = new()
   keys('ione<Esc>Otwo<Esc>othree<Esc>')
   equal(cell(inserts, 1, 1), text('one'), 'Column insertion preserves the original cell')

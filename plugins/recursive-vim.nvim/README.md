@@ -29,7 +29,7 @@ Blank navigation exposes rows and columns only as far as the cursor reaches and 
 
 ## Saved Documents
 
-Documents use versioned JSON in `.rsheet` files. Saving writes and syncs a temporary file before replacing the destination. External changes block ordinary saves; `:w!` explicitly overwrites them. Failed saves retain the document. New files are private to the current account. The format stores populated positions, text and nested sheet names; it contains no executable content.
+Documents use versioned JSON in `.rsheet` files. `:w filename.rsheet` also works while a cell is being edited. An unnamed save without a destination retains the draft and gives a filename hint. Saving writes and syncs a temporary file before replacing the destination. External changes block ordinary saves; `:w!` explicitly overwrites them. Failed saves retain the document. New files are private to the current account. The format stores populated positions, text and nested sheet names; it contains no executable content.
 
 ## Plugin Settings
 

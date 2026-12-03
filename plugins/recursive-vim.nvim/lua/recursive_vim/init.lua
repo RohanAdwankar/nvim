@@ -30,6 +30,9 @@ local function guarded(fn)
     if not ok then report(err) end
   end
 end
+local function write_handler(s)
+  return guarded(function(event) M.save(s, event.match, vim.v.cmdbang == 1) end)
+end
 local function open_window(s, buf, options)
   s.opening_window = true
   local ok, win = pcall(api.nvim_open_win, buf, true, options)
@@ -265,7 +268,7 @@ local function edit(s, append, replace)
       style = 'minimal', border = 'none', zindex = 60 })
   else api.nvim_win_set_buf(win, buf) end
   s.edit = { buf = buf, win = win, parent_win = parent_win, path = path, floating = floating, window_options = previous_options }
-  api.nvim_create_autocmd('BufWriteCmd', { buffer = buf, callback = guarded(function() M.save(s, nil, vim.v.cmdbang == 1) end) })
+  api.nvim_create_autocmd('BufWriteCmd', { buffer = buf, callback = write_handler(s) })
   vim.wo[win].wrap = true
   vim.wo[win].statusline = status(s, cell and cell.kind == 'sheet' and 'rename' or 'insert')
   local opts = { buffer = buf, silent = true }
@@ -298,14 +301,19 @@ function M.save(s, path, force)
   s = s or sessions[api.nvim_get_current_buf()]
   assert(s, 'No active sheet')
   if s.edit then finish_edit(s) end
+  if path and (vim.startswith(path, 'recursive-vim://') or vim.startswith(path, 'recursive-vim-edit://')) then path = nil end
   path = path or s.path
-  assert(path and not path:find('recursive%-vim://'), 'Choose a filename with :w filename.rsheet')
+  if not path then
+    vim.notify('Use :w filename.rsheet to save this sheet.', vim.log.levels.WARN, { title = 'Save Sheet' })
+    return false
+  end
   path = vim.fn.fnamemodify(path, ':p')
   local baseline = path == s.path and s.baseline or nil
   s.baseline = storage.write(path, s.root, baseline, force)
   s.path, s.saved = path, vim.deepcopy(s.root)
   api.nvim_buf_set_name(s.buf, path)
   render(s)
+  return true
 end
 
 local function help(s)
@@ -400,7 +408,7 @@ function M.open(path)
   api.nvim_set_current_buf(buf)
   window_states[win] = original_options
   bindings(s)
-  api.nvim_create_autocmd('BufWriteCmd', { buffer = buf, callback = guarded(function(ev) M.save(s, ev.match, vim.v.cmdbang == 1) end) })
+  api.nvim_create_autocmd('BufWriteCmd', { buffer = buf, callback = write_handler(s) })
   api.nvim_create_autocmd({ 'BufWinEnter', 'WinEnter' }, { buffer = buf, callback = function()
     if s.opening_window then return end
     local entered = api.nvim_get_current_win()
