@@ -16,12 +16,16 @@ from functools import lru_cache
 
 from PIL import Image, ImageDraw, ImageFont
 import pyte
+from pyte import graphics
 
 FONT_PATH = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
 FONT = ImageFont.truetype(FONT_PATH, 18)
-ANSI = {"black": "000000", "red": "cc6666", "green": "b5bd68", "brown": "f0c674",
-        "blue": "81a2be", "magenta": "b294bb", "cyan": "8abeb7", "white": "c5c8c6",
-        "brightblack": "666666", "brightwhite": "ffffff"}
+COLORS = ("000000", "cc6666", "b5bd68", "f0c674", "81a2be", "b294bb", "8abeb7", "c5c8c6",
+          "666666", "ff8888", "ccdd99", "ffffaa", "aaccff", "ddbbff", "aadddd", "ffffff")
+ANSI = {}
+for codes, start, offset in ((graphics.FG_ANSI, 30, 0), (graphics.BG_ANSI, 40, 0),
+                             (graphics.FG_AIXTERM, 90, 8), (graphics.BG_AIXTERM, 100, 8)):
+    ANSI.update({name: COLORS[offset + code - start] for code, name in codes.items() if start <= code < start + 8})
 
 
 @lru_cache(maxsize=4096)
