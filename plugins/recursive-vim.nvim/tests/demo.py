@@ -197,9 +197,9 @@ def record(binary, output, evidence):
         press("gg0", pause=0.7)
         contracted = checkpoint("Contracted Edges")
         assert contracted["lines"][0].split() == ["A"] and len(contracted["lines"]) == 2
-        chapter("Insert New Cells", "o inserts a row below. O inserts a column to the right.")
-        press("o"); type_text("Reading"); press("Esc", "\x1b")
-        press("O"); type_text("Queued"); press("jj", "jj", pause=0.8); hold(1)
+        chapter("Insert New Cells", "]r inserts a row below. ]c inserts a column to the right.")
+        press("]r"); type_text("Reading"); press("Esc", "\x1b")
+        press("]c"); type_text("Queued"); press("jj", "jj", pause=0.8); hold(1)
         inserted = checkpoint("Inserted Cells")
         assert inserted["mode"] == "n" and inserted["root"]["cells"]["2:2"]["text"] == "Queued"
         chapter("Undo And Redo", "One undo reverses the insertion and its text together.")

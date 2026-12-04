@@ -16,7 +16,8 @@ This configuration loads the bundled plugin automatically. `:sheet` opens a new 
 | `Ctrl-q` | Cancel editing, including a pending insertion |
 | `Enter` | Focus a cell or open its sheet |
 | `Esc` in normal mode | Return to the parent |
-| `o`, `O` | Insert a row below or column right, then edit |
+| `o`, `O` | Open a text line below or above inside a text cell, then edit |
+| `]r`, `]c` | Insert a sheet row below or column right, then edit |
 | `[r`, `[c` | Insert a row or column before the selection |
 | `dd` | Delete sheet rows, or text lines in focused text; counts supported |
 | `dr`, `dc` | Delete a sheet row or column |
@@ -25,6 +26,8 @@ This configuration loads the bundled plugin automatically. `:sheet` opens a new 
 | `u`, `Ctrl-r` | Undo and redo |
 | `gg`, `G`, `0`, `$` | First/last populated row or column |
 | `Ctrl-d`, `Ctrl-u` | Move half a page |
+
+To extend the sheet, move to an empty cell with `j` or `l` and press `i`. Use structural insertion only when existing cells need to shift. On a sheet cell, `o`/`O` show an opening hint; `Enter` opens its children and `i` renames it. Custom row/column mappings remain authoritative, including an explicit `o`/`O` configuration for the previous structural behavior.
 
 Blank navigation exposes rows and columns only as far as the cursor reaches and does not allocate saved cells. Empty edges disappear when the cursor leaves them. Inserting a row or column and entering its text is one undo operation. Names are metadata: renaming a sheet preserves its children. Clearing a sheet cell removes its children and is undoable. Empty sheets retain their sheet identity until replaced or undone.
 
@@ -69,7 +72,7 @@ Requires Neovim 0.11 or later. The plugin has no runtime dependencies. Its inser
 ```lua
 require('recursive_vim').setup({
   column_width = 22,
-  mappings = { row = 'o', column = 'O' },
+  mappings = { row = ']r', column = ']c' },
 })
 ```
 

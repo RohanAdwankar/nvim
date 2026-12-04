@@ -4,7 +4,7 @@ local api = vim.api
 local sessions, clipboard = {}, nil
 local window_states = {}
 local namespace = api.nvim_create_namespace('recursive-vim')
-local config = { column_width = 22, mappings = { row = 'o', column = 'O' } }
+local config = { column_width = 22, mappings = { row = ']r', column = ']c' } }
 local finish_edit
 local function expand_sheet_command(complete)
   local line = vim.fn.getcmdline()
@@ -298,8 +298,9 @@ local function edit(s, append, replace, normal)
   vim.wo[parent_win].statusline = status(s, cell and cell.kind == 'sheet' and 'rename' or 'insert')
   local opts = { buffer = buf, silent = true }
   for _, key in ipairs({ '<Esc>', 'jj', '<C-c>' }) do
-    vim.keymap.set('i', key, function() finish_edit(s) end, opts)
+    vim.keymap.set('i', key, '<Esc><Plug>(recursive-vim-finish-edit)', opts)
   end
+  vim.keymap.set('n', '<Plug>(recursive-vim-finish-edit)', function() finish_edit(s) end, opts)
   vim.keymap.set('n', '<Esc>', function() finish_edit(s) end, opts)
   vim.keymap.set({ 'i', 'n' }, '<C-s>', function() finish_edit(s); M.save(s) end, opts)
   vim.keymap.set({ 'i', 'n' }, '<C-q>', function() finish_edit(s, true) end, opts)
@@ -312,7 +313,8 @@ local function edit(s, append, replace, normal)
   end })
   local last = api.nvim_buf_line_count(buf)
   if normal then
-    api.nvim_win_call(win, function() vim.fn.winrestview(view) end)
+    if view then api.nvim_win_call(win, function() vim.fn.winrestview(view) end)
+    else api.nvim_win_set_cursor(win, { 1, 0 }) end
   else
     api.nvim_win_set_cursor(win, append and { last, #api.nvim_buf_get_lines(buf, last - 1, last, false)[1] } or { 1, 0 })
     vim.cmd(append and 'startinsert!' or 'startinsert')
@@ -331,6 +333,17 @@ local function delete_rows(s, count, register)
     f.row = math.min(f.row, rows)
     render(s)
   end
+end
+
+local function open_line(s, key)
+  local cell = selected(s)
+  if cell and cell.kind == 'sheet' then
+    vim.notify('Press Enter to open this sheet, or i to rename it.', vim.log.levels.INFO, { title = 'Open Sheet' })
+    return
+  end
+  local count = vim.v.count1
+  edit(s, false, false, true)
+  api.nvim_feedkeys(count .. key, 'ni', false)
 end
 
 local function insert(s, axis, after)
@@ -364,6 +377,7 @@ local function help(s)
     'Recursive Vim', '',
     'hjkl / arrows    Move between cells; counts supported',
     'i / a           Edit / append text, or rename a sheet',
+    'o / O           Add a text line below / above, then edit',
     'Esc / jj        Finish editing',
     'Ctrl-q          Cancel the active edit',
     'Enter           Focus a cell or open a nested sheet',
@@ -405,6 +419,8 @@ local function bindings(s)
   map('s', function() edit(s, false, true) end, 'Replace cell text or sheet name')
   map('<CR>', function() enter(s) end, 'Focus selected cell')
   map('<Esc>', function() leave(s) end, 'Return to parent sheet')
+  map('o', function() open_line(s, 'o') end, 'Open text line below')
+  map('O', function() open_line(s, 'O') end, 'Open text line above')
   map(config.mappings.row, function() insert(s, 1, true) end, 'Insert row below')
   map(config.mappings.column, function() insert(s, 2, true) end, 'Insert column right')
   map('[r', function() insert(s, 1, false) end, 'Insert row before')

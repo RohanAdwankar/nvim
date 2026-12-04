@@ -162,6 +162,47 @@ local function run()
     equal(cell(grid, 2, 1), text('row 2'), 'Operator-count deletion undoes in one step')
   end
 
+  for _, focused in ipairs({ false, true }) do
+    for _, command in ipairs({ 'o', 'O' }) do
+      local lines = new()
+      keys('ifirst<CR>last<Esc>')
+      if focused then keys('<CR>') end
+      keys(command .. 'middle<Esc>')
+      equal(cell(lines), text(command == 'o' and 'first\nmiddle\nlast' or 'middle\nfirst\nlast'),
+        'Opening a text line preserves the original cell in either view')
+      keys('u')
+      equal(cell(lines), text('first\nlast'), 'Opening and typing a line undo together')
+      keys('<C-r>')
+      equal(cell(lines).kind, 'text', 'Line redo retains text identity')
+      keys(command .. 'discard<C-q>')
+      equal(cell(lines), text(command == 'o' and 'first\nmiddle\nlast' or 'middle\nfirst\nlast'),
+        'Canceling a new text line preserves the previous text')
+    end
+  end
+  for _, command in ipairs({ 'o', 'O', '2o', '3O' }) do
+    local native = vim.api.nvim_create_buf(true, false)
+    vim.api.nvim_set_current_buf(native)
+    vim.api.nvim_buf_set_lines(native, 0, -1, false, { 'alpha', 'beta', 'gamma' })
+    vim.api.nvim_win_set_cursor(0, { 2, 2 })
+    keys(command .. 'value<Esc>')
+    local expected = vim.api.nvim_buf_get_lines(native, 0, -1, false)
+    local lines = new()
+    keys('ialpha<CR>beta<CR>gamma<Esc><CR>')
+    vim.api.nvim_win_set_cursor(0, { 2, 2 })
+    keys(command .. 'value<Esc>')
+    equal(cell(lines), text(table.concat(expected, '\n')), 'Counted line opening matches native text editing')
+    local path = vim.fn.tempname() .. '.sheet'
+    editor.save(lines, path)
+    equal(storage.read(path), lines.root, 'Multiline edits persist in readable sheet storage')
+    vim.fn.delete(path)
+  end
+  local preserved = new()
+  keys('ikept<Esc><CR>lichild<Esc><Esc>')
+  local tree = vim.deepcopy(preserved.root)
+  keys('oO')
+  equal(preserved.root, tree, 'Text-line keys never replace a selected nested sheet')
+  equal(preserved.edit, nil, 'Sheet labels are not silently edited as multiline text')
+
   local restoration = new()
   keys('30j12l')
   local parent = vim.deepcopy(restoration.frames[1])
@@ -267,7 +308,7 @@ local function run()
   equal(notifications[1].level, vim.log.levels.WARN, 'The missing filename is a concise warning rather than a traceback')
 
   local inserts = new()
-  keys('ione<Esc>Otwo<Esc>othree<Esc>')
+  keys('ione<Esc>]ctwo<Esc>]rthree<Esc>')
   equal(cell(inserts, 1, 1), text('one'), 'Column insertion preserves the original cell')
   equal(cell(inserts, 1, 2), text('two'), 'Column insertion selects and edits the new column')
   equal(cell(inserts, 2, 2), text('three'), 'Row insertion selects and edits the new row')
@@ -413,6 +454,10 @@ local function run()
     vim.cmd.close()
   end
   vim.fn.delete(file)
+  editor.setup({ mappings = { row = 'o', column = 'O' } })
+  local customized = new()
+  keys('ikeep<Esc>orow<Esc>Ocolumn<Esc>')
+  equal(cell(customized, 2, 2), text('column'), 'Explicit custom structural mappings remain authoritative')
   print('Passed ' .. checks .. ' behavior checks')
 end
 
