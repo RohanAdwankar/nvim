@@ -240,7 +240,9 @@ end
 local function enter(s)
   clear_paused(s)
   capture_text_view(s)
-  s.frames[#s.frames + 1] = { path = selected_path(s), row = 1, col = 1, top = 1, left = 1 }
+  local cell = selected(s)
+  s.frames[#s.frames + 1] = { path = selected_path(s), row = 1, col = 1, top = 1, left = 1,
+    cell_focus = not cell or cell.kind == 'text' }
   render(s)
   focus_text(s)
 end
@@ -522,6 +524,7 @@ toggle_view = function(s)
     vim.notify('Press Enter to open this sheet, or i to rename it.', vim.log.levels.INFO, { title = 'Open Sheet' })
     return
   end
+  if not f.view and not f.cell_focus then enter(s); return end
   f.view = 'text'
   render(s)
   local paused = s.paused
@@ -624,7 +627,7 @@ local function help(s)
     'Esc / jj        Normal mode in focused text; finish inline edit',
     'Ctrl-q          Cancel the active edit',
     'Enter           Focus a cell or open a nested sheet',
-    's               Toggle text / sheet navigation at this level',
+    's               Focus text; toggle text / grid inside the cell',
     'S / Esc in grid Return to the parent sheet (S also in text)',
     config.mappings.row .. ' / ' .. config.mappings.column .. '           Insert row below / column right',
     '[r / [c         Insert row / column before selection',
