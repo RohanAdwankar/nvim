@@ -153,13 +153,14 @@ def record(binary, output, evidence):
         inline = checkpoint("Inline Result")
         assert inline["root"]["cells"]["1:1"] == {"kind": "text", "text": "work"}
         chapter("Focus Same Cell", "Enter focuses the cell. Editing here changes the same text.")
-        press("Enter", "\r"); press("a"); type_text(" notes"); press("Esc", "\x1b"); hold(1)
+        press("Enter", "\r"); press("A"); type_text(" notes"); press("Esc", "\x1b"); hold(1)
         focused = checkpoint("Focused Result")
         assert focused["lines"] == ["work notes"]
+        press("s"); hold(1)
+        focused = checkpoint("Committed Text")
         assert focused["root"]["cells"]["1:1"] == {"kind": "text", "text": "work notes"}
-        press("Esc", "\x1b"); hold(1)
         chapter("Create Subsheet", "Writing another position promotes the text cell to a sheet.")
-        press("Enter", "\r"); press("l")
+        press("Enter", "\r"); press("Right", "\x1b[C")
         temporary = checkpoint("Temporary Column")
         assert temporary["lines"][0].split() == ["A", "B"] and len(temporary["lines"]) == 2
         assert temporary["root"] == focused["root"]
@@ -168,7 +169,7 @@ def record(binary, output, evidence):
         sheet = promoted["root"]["cells"]["1:1"]
         assert sheet["kind"] == "sheet" and "text" not in sheet
         assert sheet["cells"]["1:1"]["text"] == "work notes" and sheet["cells"]["1:2"]["text"] == "next step"
-        press("Esc", "\x1b"); hold(1)
+        press("s"); hold(1)
         parent = checkpoint("Parent Label")
         assert parent["lines"][0].split() == ["A"] and len(parent["lines"]) == 2
         assert "work notes" not in parent["lines"][1] and "next step" not in parent["lines"][1]
@@ -180,16 +181,16 @@ def record(binary, output, evidence):
         assert named["colors"]["sheet"]["fg"] != named["colors"]["normal"]["fg"]
         press("Enter", "\r"); hold(1.5)
         chapter("Nest Another Sheet", "The same interaction works recursively. The status bar preserves the path.")
-        press("l"); press("Enter", "\r"); press("j"); press("i"); type_text("review"); press("Esc", "\x1b")
-        press("Esc", "\x1b"); press("i"); type_text("Action notes"); press("Esc", "\x1b")
+        press("l"); press("Enter", "\r"); press("Down", "\x1b[B"); press("i"); type_text("review"); press("Esc", "\x1b")
+        press("s"); press("i"); type_text("Action notes"); press("Esc", "\x1b")
         press("Enter", "\r"); hold(2)
         nested = checkpoint("Nested Path")
         assert "root > A1 Project notes > B1 Action notes" in nested["status"]
-        chapter("Return To Parent", "Each Esc returns one level and restores the parent selection.")
-        press("Esc", "\x1b"); hold(0.7)
+        chapter("Return To Parent", "s returns one level and restores the parent selection.")
+        press("s"); hold(0.7)
         restored = checkpoint("Parent Position")
         assert restored["frames"][-1]["row"] == 1 and restored["frames"][-1]["col"] == 2
-        press("Esc", "\x1b"); hold(1)
+        press("s"); hold(1)
         chapter("Explore Blank Space", "Empty navigation is temporary. Only populated positions are saved.")
         press("5j", pause=0.7); press("5l", pause=0.7)
         blank = checkpoint("Temporary Navigation")

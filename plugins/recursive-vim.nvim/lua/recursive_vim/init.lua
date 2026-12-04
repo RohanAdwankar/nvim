@@ -5,7 +5,7 @@ local sessions, clipboard = {}, nil
 local window_states = {}
 local namespace = api.nvim_create_namespace('recursive-vim')
 local config = { column_width = 22, mappings = { row = ']r', column = ']c' } }
-local finish_edit
+local finish_edit, edit, focus_text, sync_edit, reload
 local function expand_sheet_command(complete)
   local line = vim.fn.getcmdline()
   if vim.fn.getcmdtype() == ':' and (vim.startswith(line, 'sheet ') or (complete and line == 'sheet')) then
@@ -75,7 +75,10 @@ local function status(s, mode)
   local f = frame(s)
   local text = ' ' .. (mode or 'normal') .. '  ' .. table.concat(parts, ' > ')
   local suffix = '  ' .. model.label(f.row, f.col) .. '  depth ' .. (#s.frames - 1) .. ' '
-  local dirty = vim.deep_equal(s.root, s.saved) and '' or ' [+]'
+  local draft = s.edit and table.concat(api.nvim_buf_get_lines(s.edit.buf, 0, -1, false), '\n')
+  local original = s.edit and model.get(s.root, s.edit.path)
+  local changed = s.edit and draft ~= (original and (original.kind == 'sheet' and original.name or original.text) or '')
+  local dirty = not changed and vim.deep_equal(s.root, s.saved) and '' or ' [+]'
   local data = { text = text .. dirty, position = suffix }
   vim.b[s.buf].recursive_vim_status = data
   if s.edit then vim.b[s.edit.buf].recursive_vim_status = data end
@@ -186,21 +189,27 @@ local function set_cell(s, value)
 end
 
 local function move(s, dr, dc, count)
-  capture_text_view(s)
   local f = frame(s)
-  f.row = math.max(1, math.min(1000000000, f.row + dr * count))
-  f.col = math.max(1, math.min(1000000000, f.col + dc * count))
+  local row = math.max(1, math.min(1000000000, f.row + dr * count))
+  local col = math.max(1, math.min(1000000000, f.col + dc * count))
+  if row == f.row and col == f.col then render(s); return end
+  if s.edit and api.nvim_get_current_win() == s.edit.win then finish_edit(s) end
+  capture_text_view(s)
+  f.row, f.col = row, col
   render(s)
+  focus_text(s)
 end
 
 local function enter(s)
   capture_text_view(s)
   s.frames[#s.frames + 1] = { path = selected_path(s), row = 1, col = 1, top = 1, left = 1 }
   render(s)
+  focus_text(s)
 end
 
 local function leave(s)
-  if #s.frames > 1 then table.remove(s.frames); render(s) end
+  if s.edit then finish_edit(s) end
+  if #s.frames > 1 then table.remove(s.frames); render(s); focus_text(s) end
 end
 
 local function shift(s, axis, delta, after, count)
@@ -224,10 +233,21 @@ local function history(s, source, destination)
   end
 end
 
+local function edited_cell(s, current)
+  local value = table.concat(api.nvim_buf_get_lines(current.buf, 0, -1, false), '\n')
+  local old = model.get(s.root, current.path)
+  if old and old.kind == 'sheet' then
+    local renamed = vim.deepcopy(old)
+    renamed.name = value
+    return renamed
+  end
+  return model.text(value)
+end
+
 finish_edit = function(s, cancel)
   local edit = s.edit
   if not edit then return end
-  local value = table.concat(api.nvim_buf_get_lines(edit.buf, 0, -1, false), '\n')
+  s.finishing = true
   local text_view = not edit.floating and api.nvim_win_is_valid(edit.win) and api.nvim_win_call(edit.win, vim.fn.winsaveview)
   local return_to_parent = api.nvim_get_current_win() == edit.win
   s.edit = nil
@@ -241,16 +261,7 @@ finish_edit = function(s, cancel)
   end
   local active = api.nvim_get_current_win()
   if api.nvim_win_get_buf(active) == s.buf then s.win = active end
-  if not cancel then
-    local old = model.get(s.root, edit.path)
-    if old and old.kind == 'sheet' then
-      local renamed = vim.deepcopy(old)
-      renamed.name = value
-      set_at(s, edit.path, renamed)
-    else
-      set_at(s, edit.path, model.text(value))
-    end
-  end
+  if not cancel then set_at(s, edit.path, edited_cell(s, edit)) end
   if edit.transaction then
     local transaction = edit.transaction
     while #s.undo > transaction.undo_count do table.remove(s.undo) end
@@ -263,16 +274,21 @@ finish_edit = function(s, cancel)
   if text_view and not cancel then edit.frame.text_view = text_view end
   render(s)
   if api.nvim_buf_is_valid(edit.buf) then api.nvim_buf_delete(edit.buf, { force = true }) end
+  s.finishing = nil
 end
 
-local function edit(s, append, replace, normal)
+edit = function(s, append, normal, persistent)
   if s.edit then finish_edit(s) end
   capture_text_view(s)
   local view = normal and frame(s).text_view
   local cell = selected(s)
-  local value = replace and '' or (cell and (cell.kind == 'sheet' and cell.name or cell.text) or '')
+  local value = cell and (cell.kind == 'sheet' and cell.name or cell.text) or ''
   local buf = api.nvim_create_buf(false, true)
+  local undolevels = vim.bo[buf].undolevels
+  vim.bo[buf].undolevels = -1
   api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(value, '\n', { plain = true }))
+  vim.bo[buf].undolevels = undolevels
+  vim.bo[buf].modified = false
   vim.bo[buf].filetype = 'recursive-vim-text'
   vim.bo[buf].buftype = 'acwrite'
   vim.bo[buf].bufhidden = 'hide'
@@ -287,26 +303,69 @@ local function edit(s, append, replace, normal)
       row = layout.row, col = layout.screen_col or layout.col, width = math.max(1, layout.width),
       height = math.min(math.max(1, #api.nvim_buf_get_lines(buf, 0, -1, false)), math.max(1, api.nvim_win_get_height(s.win) - layout.row)),
       style = 'minimal', border = 'none', zindex = 60 })
-  else api.nvim_win_set_buf(win, buf) end
-  s.edit = { buf = buf, win = win, parent_win = parent_win, path = path, floating = floating, window_options = previous_options, frame = frame(s) }
+  else
+    api.nvim_win_set_buf(win, buf)
+    window_states[win] = vim.deepcopy(previous_options)
+  end
+  s.edit = { buf = buf, win = win, parent_win = parent_win, path = path, floating = floating, window_options = previous_options, frame = frame(s), persistent = persistent }
   api.nvim_create_autocmd('BufWriteCmd', { buffer = buf, callback = write_handler(s) })
   vim.wo[win].wrap = true
   if floating then
     vim.wo[win].statusline = ''
     vim.wo[win].winbar = ''
   end
-  vim.wo[parent_win].statusline = status(s, cell and cell.kind == 'sheet' and 'rename' or 'insert')
+  vim.wo[parent_win].statusline = status(s, normal and 'normal' or (cell and cell.kind == 'sheet' and 'rename' or 'insert'))
   local opts = { buffer = buf, silent = true }
-  for _, key in ipairs({ '<Esc>', 'jj', '<C-c>' }) do
-    vim.keymap.set('i', key, '<Esc><Plug>(recursive-vim-finish-edit)', opts)
+  if persistent then
+    vim.keymap.set('i', 'jj', '<Esc>', opts)
+  else
+    for _, key in ipairs({ '<Esc>', 'jj', '<C-c>' }) do
+      vim.keymap.set('i', key, '<Esc><Plug>(recursive-vim-finish-edit)', opts)
+    end
+    vim.keymap.set('n', '<Plug>(recursive-vim-finish-edit)', function() finish_edit(s) end, opts)
+    vim.keymap.set('n', '<Esc>', function() finish_edit(s) end, opts)
   end
-  vim.keymap.set('n', '<Plug>(recursive-vim-finish-edit)', function() finish_edit(s) end, opts)
-  vim.keymap.set('n', '<Esc>', function() finish_edit(s) end, opts)
-  vim.keymap.set({ 'i', 'n' }, '<C-s>', function() finish_edit(s); M.save(s) end, opts)
-  vim.keymap.set({ 'i', 'n' }, '<C-q>', function() finish_edit(s, true) end, opts)
-  api.nvim_create_autocmd('WinClosed', { pattern = tostring(win), once = true, callback = function()
-    if s.edit and s.edit.buf == buf then vim.schedule(function() if s.edit and s.edit.buf == buf then finish_edit(s) end end) end
-  end })
+  vim.keymap.set('n', 's', function() leave(s) end, opts)
+  for index, motion in ipairs({ { '<Left>', 0, -1 }, { '<Down>', 1, 0 }, { '<Up>', -1, 0 }, { '<Right>', 0, 1 } }) do
+    local action = function() move(s, motion[2], motion[3], vim.v.count1) end
+    local plug = '<Plug>(recursive-vim-move-' .. index .. ')'
+    vim.keymap.set('n', motion[1], action, opts)
+    vim.keymap.set('n', plug, action, opts)
+    vim.keymap.set('i', motion[1], '<Esc>' .. plug, opts)
+  end
+  vim.keymap.set({ 'i', 'n' }, '<C-s>', function() M.save(s) end, opts)
+  vim.keymap.set({ 'i', 'n' }, '<C-q>', function() finish_edit(s, true); if persistent then leave(s) end end, opts)
+  if persistent then
+    api.nvim_create_autocmd({ 'TextChanged', 'TextChangedI', 'InsertEnter', 'InsertLeave' }, { buffer = buf, callback = function(event)
+      local active = s.edit and s.edit.win
+      if not active or s.edit.buf ~= buf or not api.nvim_win_is_valid(active) or api.nvim_win_get_buf(active) ~= buf then return end
+      local mode = event.event == 'InsertEnter' and 'insert' or (event.event == 'InsertLeave' and 'normal' or (api.nvim_get_mode().mode:sub(1, 1) == 'i' and 'insert' or 'normal'))
+      vim.wo[active].statusline = status(s, mode)
+      vim.bo[s.buf].modified = vim.bo[buf].modified or not vim.deep_equal(s.root, s.saved)
+    end })
+    api.nvim_create_autocmd('BufWinLeave', { buffer = buf, callback = function() restore_window(api.nvim_get_current_win()) end })
+    api.nvim_create_autocmd({ 'BufWinEnter', 'WinEnter' }, { buffer = buf, callback = function()
+      if not s.edit or s.edit.buf ~= buf then return end
+      local entered = api.nvim_get_current_win()
+      local baseline = window_states[entered] or capture_window(entered)
+      s.edit.win, s.edit.parent_win, s.win = entered, entered, entered
+      s.edit.window_options = vim.deepcopy(baseline)
+      window_states[entered] = vim.deepcopy(baseline)
+      vim.wo[entered].wrap = true
+      vim.wo[entered].statusline = status(s)
+    end })
+    api.nvim_create_autocmd('BufWipeout', { buffer = buf, callback = function()
+      if s.edit and s.edit.buf == buf then sync_edit(s); s.edit = nil end
+    end })
+    api.nvim_create_autocmd('BufReadCmd', { buffer = buf, callback = guarded(function() reload(s, s.path) end) })
+  end
+  if not persistent then
+    api.nvim_create_autocmd('WinClosed', { pattern = tostring(win), once = true, callback = function()
+      if s.edit and s.edit.buf == buf then vim.schedule(function()
+        if s.edit and s.edit.buf == buf then finish_edit(s) end
+      end) end
+    end })
+  end
   api.nvim_create_autocmd('TextChangedI', { buffer = buf, callback = function()
     if not s.edit or not floating or not api.nvim_win_is_valid(win) then return end
     local lines = api.nvim_buf_line_count(buf)
@@ -328,9 +387,39 @@ local function edit(s, append, replace, normal)
   end
 end
 
+focus_text = function(s)
+  if s.finishing then return end
+  if s.edit and not api.nvim_buf_is_valid(s.edit.buf) then s.edit = nil end
+  if s.edit and s.edit.persistent and api.nvim_win_get_buf(s.win) == s.buf then
+    api.nvim_win_set_buf(s.win, s.edit.buf)
+  elseif s.scalar and not s.edit then edit(s, false, true, true) end
+end
+
+sync_edit = function(s)
+  local current = s.edit
+  if not current then return end
+  if not api.nvim_buf_is_valid(current.buf) then s.edit = nil; return end
+  local cell = edited_cell(s, current)
+  s.edit = nil
+  set_at(s, current.path, cell)
+  s.edit = current
+end
+
+reload = function(s, path)
+  assert(path and not vim.startswith(path, 'recursive-vim://'), 'Save this sheet with a filename before reloading')
+  local loaded, raw = storage.read(path)
+  if s.edit then finish_edit(s, true) end
+  s.root, s.saved, s.baseline, s.path = loaded, vim.deepcopy(loaded), raw, path
+  s.undo, s.redo = {}, {}
+  while #s.frames > 1 and not model.get(loaded, frame(s).path) do table.remove(s.frames) end
+  render(s)
+  focus_text(s)
+  api.nvim_exec_autocmds('BufReadPost', { buffer = s.buf })
+end
+
 local function delete_rows(s, count, register)
   if s.scalar then
-    edit(s, false, false, true)
+    edit(s, false, true)
     vim.cmd.normal({ bang = true, args = { '"' .. register .. count .. 'dd' } })
     finish_edit(s)
   else
@@ -349,7 +438,7 @@ local function open_line(s, key)
     return
   end
   local count = vim.v.count1
-  edit(s, false, false, true)
+  edit(s, false, true)
   api.nvim_feedkeys(count .. key, 'ni', false)
 end
 
@@ -363,7 +452,9 @@ end
 function M.save(s, path, force)
   s = s or sessions[api.nvim_get_current_buf()]
   assert(s, 'No active sheet')
-  if s.edit then finish_edit(s) end
+  local persistent = s.edit and s.edit.persistent
+  if s.edit and not persistent then finish_edit(s) end
+  local root = persistent and model.set(s.root, s.edit.path, edited_cell(s, s.edit)) or s.root
   if path and (vim.startswith(path, 'recursive-vim://') or vim.startswith(path, 'recursive-vim-edit://')) then path = nil end
   path = path or s.path
   if not path then
@@ -372,8 +463,17 @@ function M.save(s, path, force)
   end
   path = vim.fn.fnamemodify(path, ':p')
   local baseline = path == s.path and s.baseline or nil
-  s.baseline = storage.write(path, s.root, baseline, force)
+  local written = storage.write(path, root, baseline, force)
+  if persistent then sync_edit(s) end
+  s.baseline = written
   s.path, s.saved = path, vim.deepcopy(s.root)
+  vim.bo[s.buf].modified = false
+  if s.edit then
+    vim.bo[s.edit.buf].modified = false
+    if api.nvim_win_is_valid(s.edit.win) and api.nvim_win_get_buf(s.edit.win) == s.edit.buf then
+      vim.wo[s.edit.win].statusline = status(s, api.nvim_get_mode().mode:sub(1, 1) == 'i' and 'insert' or 'normal')
+    end
+  end
   api.nvim_buf_set_name(s.buf, path)
   render(s)
   return true
@@ -382,13 +482,14 @@ end
 local function help(s)
   local lines = {
     'Recursive Vim', '',
-    'hjkl / arrows    Move between cells; counts supported',
+    'Arrows          Move between cells; counts supported',
+    'hjkl            Move through text in a focused cell',
     'i / a           Edit / append text, or rename a sheet',
     'o / O           Add a text line below / above, then edit',
-    'Esc / jj        Finish editing',
+    'Esc / jj        Normal mode in focused text; finish inline edit',
     'Ctrl-q          Cancel the active edit',
     'Enter           Focus a cell or open a nested sheet',
-    'Esc             Return to the parent sheet',
+    's               Return to the parent sheet',
     config.mappings.row .. ' / ' .. config.mappings.column .. '           Insert row below / column right',
     '[r / [c         Insert row / column before selection',
     'dd              Delete text line or sheet row; counts supported',
@@ -423,7 +524,7 @@ local function bindings(s)
   end
   map('i', function() edit(s) end, 'Edit cell or sheet name')
   map('a', function() edit(s, true) end, 'Append to cell or sheet name')
-  map('s', function() edit(s, false, true) end, 'Replace cell text or sheet name')
+  map('s', function() leave(s) end, 'Return to parent sheet')
   map('<CR>', function() enter(s) end, 'Focus selected cell')
   map('<Esc>', function() leave(s) end, 'Return to parent sheet')
   map('o', function() open_line(s, 'o') end, 'Open text line below')
@@ -467,9 +568,15 @@ function M.open(path, buf)
   path = path and path ~= '' and vim.fn.fnamemodify(path, ':p') or nil
   for _, s in pairs(sessions) do
     if path and s.path == path and api.nvim_buf_is_valid(s.buf) then
+      if s.edit and s.edit.persistent then
+        api.nvim_set_current_buf(s.edit.buf)
+        return s
+      end
+      if s.edit then finish_edit(s) end
       api.nvim_set_current_buf(s.buf)
       window_states[win], s.win = original_options, win
       render(s)
+      focus_text(s)
       return s
     end
   end
@@ -494,16 +601,7 @@ function M.open(path, buf)
   window_states[win] = original_options
   bindings(s)
   api.nvim_create_autocmd('BufWriteCmd', { buffer = buf, callback = write_handler(s) })
-  api.nvim_create_autocmd('BufReadCmd', { buffer = buf, callback = guarded(function(event)
-    assert(not vim.startswith(event.match, 'recursive-vim://'), 'Save this sheet with a filename before reloading')
-    local loaded, raw = storage.read(event.match)
-    if s.edit then finish_edit(s) end
-    s.root, s.saved, s.baseline, s.path = loaded, vim.deepcopy(loaded), raw, event.match
-    s.undo, s.redo = {}, {}
-    while #s.frames > 1 and not model.get(loaded, frame(s).path) do table.remove(s.frames) end
-    render(s)
-    api.nvim_exec_autocmds('BufReadPost', { buffer = buf })
-  end) })
+  api.nvim_create_autocmd('BufReadCmd', { buffer = buf, callback = guarded(function(event) reload(s, event.match) end) })
   api.nvim_create_autocmd({ 'BufWinEnter', 'WinEnter' }, { buffer = buf, callback = function()
     if s.opening_window then return end
     local entered = api.nvim_get_current_win()
@@ -512,6 +610,7 @@ function M.open(path, buf)
     end
     s.win = entered
     render(s)
+    focus_text(s)
   end })
   api.nvim_create_autocmd('BufWinLeave', { buffer = buf, callback = function() restore_window(api.nvim_get_current_win()) end })
   api.nvim_create_autocmd('BufWipeout', { buffer = buf, callback = function() sessions[buf] = nil end })

@@ -1,6 +1,6 @@
 # Recursive Vim
 
-A recursive grid editor inside Neovim. Cells hold text or a named sheet. Opening a text cell gives it a full-screen view. Editing only its origin changes the original text; writing another position promotes it to a sheet. Sheet names use a distinct text color, and the status line shows the coordinate and name ancestry.
+A recursive grid editor inside Neovim. Cells hold text or a named sheet. Enter on a text cell opens a real editable Neovim buffer in normal mode. Editing only its origin changes the original text; writing another position promotes it to a sheet. Sheet names use a distinct text color, and the status line shows the coordinate and name ancestry.
 
 ## Getting Started
 
@@ -10,24 +10,25 @@ This configuration loads the bundled plugin automatically. `:sheet` opens a new 
 
 | Keys | Action |
 | --- | --- |
-| `hjkl`, arrows | Move between cells, with counts |
-| `i`, `a`, `s` | Insert, append, or replace text or a sheet name |
-| `Esc`, `jj` | Finish editing |
+| Arrows | Move between cells, including from focused text; counts supported in normal mode |
+| `hjkl` | Native text motions in focused text; cell navigation in the grid |
+| `i`, `a` | Edit or append text; rename a sheet from its parent |
+| `Esc`, `jj` | Return to normal mode in focused text; finish an inline edit |
 | `Ctrl-q` | Cancel editing, including a pending insertion |
-| `Enter` | Focus a cell or open its sheet |
-| `Esc` in normal mode | Return to the parent |
+| `Enter` in the grid | Open text in normal mode or open a nested sheet |
+| `s` in normal mode | Commit text and return to the containing sheet |
 | `o`, `O` | Open a text line below or above inside a text cell, then edit |
 | `]r`, `]c` | Insert a sheet row below or column right, then edit |
 | `[r`, `[c` | Insert a row or column before the selection |
 | `dd` | Delete sheet rows, or text lines in focused text; counts supported |
 | `dr`, `dc` | Delete a sheet row or column |
-| `x`, `Delete` | Clear a cell |
-| `yy`, `p` | Copy and paste a cell, including its nested sheet |
-| `u`, `Ctrl-r` | Undo and redo |
-| `gg`, `G`, `0`, `$` | First/last populated row or column |
-| `Ctrl-d`, `Ctrl-u` | Move half a page |
+| `x`, `Delete` in the grid | Clear a cell |
+| `yy`, `p` in the grid | Copy and paste a cell, including its nested sheet |
+| `u`, `Ctrl-r` | Native history in focused text; document history in the grid |
+| `gg`, `G`, `0`, `$` in the grid | First/last populated row or column |
+| `Ctrl-d`, `Ctrl-u` | Native text scrolling when focused; sheet paging in the grid |
 
-To extend the sheet, move to an empty cell with `j` or `l` and press `i`. Use structural insertion only when existing cells need to shift. On a sheet cell, `o`/`O` show an opening hint; `Enter` opens its children and `i` renames it. Custom row/column mappings remain authoritative, including an explicit `o`/`O` configuration for the previous structural behavior.
+To extend the sheet, move to an empty cell with the arrows and press `i`. In focused text, `hjkl`, word motions, operators, visual selection and undo remain native; arrow movement navigates the virtual child positions and only writing another position creates a nested sheet. `s` is ordinary text while inserting. Saving focused text keeps the same editable buffer and native undo history. Use structural insertion only when existing cells need to shift. On a sheet cell, `o`/`O` show an opening hint; `Enter` opens its children and `i` renames it. Custom row/column mappings remain authoritative, including an explicit `o`/`O` configuration for the previous structural behavior.
 
 Blank navigation exposes rows and columns only as far as the cursor reaches and does not allocate saved cells. Empty edges disappear when the cursor leaves them. Inserting a row or column and entering its text is one undo operation. Names are metadata: renaming a sheet preserves its children. Clearing a sheet cell removes its children and is undoable. Empty sheets retain their sheet identity until replaced or undone.
 
