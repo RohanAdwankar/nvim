@@ -33,7 +33,7 @@ Blank navigation exposes rows and columns only as far as the cursor reaches and 
 
 ## Saved Documents
 
-Use `.sheet` for readable Markdown documents. Existing `.rsheet` JSON documents remain supported. Both formats share atomic saves and conflict protection. `:w filename.sheet` also works while a cell is being edited. An unnamed save without a destination retains the draft and gives a filename hint. Saving writes and syncs a temporary file before replacing the destination. External changes block ordinary saves; `:w!` explicitly overwrites them. Failed saves retain the document. New files are private to the current account. Neither format contains executable content.
+Use `.sheet` for readable Markdown documents. An unnamed root with no cells saves as an empty file; named roots and empty nested sheets retain their metadata and table sections. Existing `.rsheet` JSON documents remain supported. Both formats share atomic saves and conflict protection. `:w filename.sheet` also works while a cell is being edited. An unnamed save without a destination retains the draft and gives a filename hint. Saving writes and syncs a temporary file before replacing the destination. External changes block ordinary saves; `:w!` explicitly overwrites them. Failed saves retain the document. New files are private to the current account. Neither format contains executable content.
 
 ## Readable Sheet Files
 

@@ -5,7 +5,11 @@ local samples = { 'plain text', '  boundary spaces  ', 'one\ntwo\n', '<br> &amp;
   '海辺', '\tcontrol\rvalue', '[Sheet A1](#sheet-a1)', '`code` and ![image](url)', 'multiple  spaces', string.char(0, 1, 31) }
 local function roundtrip(root)
   local raw = codec.encode(root)
-  assert(raw:find('| Row |', 1, true) and raw:find('| --- |', 1, true), 'Storage must contain actual Markdown tables')
+  if root.name == '' and not next(root.cells) then
+    assert(raw == '', 'An unnamed root with no cells must encode to zero bytes')
+  else
+    assert(raw:find('| Row |', 1, true) and raw:find('| --- |', 1, true), 'Saved data and metadata must retain readable Markdown tables')
+  end
   assert(vim.deep_equal(codec.decode(raw), root), 'Markdown must round-trip every cell and its sheet metadata')
   return raw
 end
@@ -20,6 +24,8 @@ assert(changed.cells['20:4'].cells['3:5'].text == 'Edited elsewhere', 'Table con
 local escaped = codec.decode(raw:gsub('Nested value', 'Pipe \\| value'))
 assert(escaped.cells['20:4'].cells['3:5'].text == 'Pipe | value', 'Standard Markdown pipe escapes remain editable')
 roundtrip(model.sheet())
+roundtrip(model.sheet('Retained title'))
+roundtrip(model.set(model.sheet(), { { 2, 3 } }, model.sheet()))
 roundtrip(model.set(model.sheet(), { { 1000000000, 1000000000 } }, model.text('Sparse corner')))
 math.randomseed(2718)
 local function generate(depth)
@@ -43,7 +49,11 @@ for _, invalid in ipairs({
 end
 local path = vim.fn.tempname() .. ' readable.sheet'
 local ok, err = xpcall(function()
-  local baseline = storage.write(path, root)
+  local empty = model.sheet()
+  local empty_baseline = storage.write(path, empty)
+  assert(empty_baseline == '' and vim.uv.fs_stat(path).size == 0, 'Saving an empty root produces a zero-byte file')
+  assert(vim.deep_equal(storage.read(path), empty), 'An empty saved file reopens as an empty sheet')
+  local baseline = storage.write(path, root, empty_baseline)
   assert(vim.deep_equal(storage.read(path), root), 'The .sheet path selects Markdown persistence')
   assert(baseline == raw, 'The saved file contains only authoritative readable Markdown')
   local external = raw:gsub('Nested value', 'External edit')

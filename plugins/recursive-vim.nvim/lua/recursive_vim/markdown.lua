@@ -61,6 +61,7 @@ end
 function M.encode(root)
   model.validate(root)
   assert(root.kind == 'sheet', 'Document root must be a sheet')
+  if root.name == '' and not next(root.cells) then return '' end
   local lines = { '# Sheet Document', '', marker, '' }
   local function section(sheet, id)
     vim.list_extend(lines, { '## Sheet ' .. id, '', 'Name:' .. (sheet.name == '' and '' or (' ' .. encode(sheet.name))), '' })
