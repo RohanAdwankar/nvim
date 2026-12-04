@@ -243,6 +243,10 @@ local function leave(s)
   if #s.frames > 1 then table.remove(s.frames); render(s); focus_text(s) end
 end
 
+local function parent_sheet(s)
+  if #s.frames > 1 then leave(s) end
+end
+
 local function shift(s, axis, delta, after, count)
   change(s, function()
     local f = frame(s)
@@ -381,6 +385,7 @@ edit = function(s, append, normal, persistent)
     vim.keymap.set('n', '<Esc>', function() finish_edit(s) end, opts)
   end
   vim.keymap.set('n', 's', function() toggle_view(s) end, opts)
+  vim.keymap.set('n', 'S', function() parent_sheet(s) end, opts)
   for index, motion in ipairs({ { '<Left>', 0, -1 }, { '<Down>', 1, 0 }, { '<Up>', -1, 0 }, { '<Right>', 0, 1 } }) do
     local action = function() move(s, motion[2], motion[3], vim.v.count1) end
     local plug = '<Plug>(recursive-vim-move-' .. index .. ')'
@@ -612,7 +617,7 @@ local function help(s)
     'Ctrl-q          Cancel the active edit',
     'Enter           Focus a cell or open a nested sheet',
     's               Toggle text / sheet navigation at this level',
-    'Esc in grid     Return to the parent sheet',
+    'S / Esc in grid Return to the parent sheet (S also in text)',
     config.mappings.row .. ' / ' .. config.mappings.column .. '           Insert row below / column right',
     '[r / [c         Insert row / column before selection',
     'dd              Delete text line or sheet row; counts supported',
@@ -648,6 +653,7 @@ local function bindings(s)
   map('i', function() edit(s) end, 'Edit cell or sheet name')
   map('a', function() edit(s, true) end, 'Append to cell or sheet name')
   map('s', function() toggle_view(s) end, 'Toggle text and sheet navigation')
+  map('S', function() parent_sheet(s) end, 'Move up one nesting level')
   map('<CR>', function() enter(s) end, 'Focus selected cell')
   map('<Esc>', function() leave(s) end, 'Return to parent sheet')
   map('o', function() open_line(s, 'o') end, 'Open text line below')
