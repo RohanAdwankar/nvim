@@ -217,6 +217,14 @@ local function set_cell(s, value)
   set_at(s, selected_path(s), value)
 end
 
+local function copy_cell(s, cut)
+  if s.edit then finish_edit(s) end
+  local cell = selected(s)
+  if cut and not cell then return end
+  clipboard = vim.deepcopy(cell)
+  if cut then set_cell(s, nil) end
+end
+
 local function move(s, dr, dc, count)
   local f = frame(s)
   local row = math.max(1, math.min(1000000000, f.row + dr * count))
@@ -622,7 +630,8 @@ local function help(s)
     '[r / [c         Insert row / column before selection',
     'dd              Delete text line or sheet row; counts supported',
     'dr / dc         Delete sheet row / column',
-    'x / Delete      Clear selected cell',
+    'x               Cut selected cell; p pastes it',
+    'Delete          Clear selected cell',
     'yy / p          Copy / paste a cell, including its sheet',
     'u / Ctrl-r      Undo / redo document changes',
     'gg / G / 0 / $  First/last populated row or column',
@@ -676,8 +685,9 @@ local function bindings(s)
     return '<Esc><Plug>(recursive-vim-delete-rows)'
   end, { buffer = s.buf, expr = true, desc = 'Repeat row deletion with native counts' })
   map('dc', function() shift(s, 2, -1) end, 'Delete column')
-  for _, key in ipairs({ 'x', '<Del>' }) do map(key, function() set_cell(s, nil) end, 'Clear selected cell') end
-  map('yy', function() clipboard = vim.deepcopy(selected(s)) end, 'Copy selected cell')
+  map('x', function() copy_cell(s, true) end, 'Cut selected cell')
+  map('<Del>', function() set_cell(s, nil) end, 'Clear selected cell')
+  map('yy', function() copy_cell(s) end, 'Copy selected cell')
   map('p', function() if clipboard then set_cell(s, vim.deepcopy(clipboard)) end end, 'Paste copied cell')
   map('u', function() history(s, 'undo', 'redo') end, 'Undo document change')
   map('<C-r>', function() history(s, 'redo', 'undo') end, 'Redo document change')

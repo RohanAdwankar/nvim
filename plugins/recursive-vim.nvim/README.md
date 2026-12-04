@@ -24,7 +24,8 @@ This configuration loads the bundled plugin automatically. `:sheet` opens a new 
 | `[r`, `[c` | Insert a row or column before the selection |
 | `dd` | Delete sheet rows, or text lines in focused text; counts supported |
 | `dr`, `dc` | Delete a sheet row or column |
-| `x`, `Delete` in the grid | Clear a cell |
+| `x` in the grid | Cut a cell, including nested data, for pasting with `p` |
+| `Delete` in the grid | Clear a cell without replacing the cell clipboard |
 | `yy`, `p` in the grid | Copy and paste a cell, including its nested sheet |
 | `u`, `Ctrl-r` | Native history in focused text; document history in the grid |
 | `gg`, `G`, `0`, `$` in the grid | First/last populated row or column |
