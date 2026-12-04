@@ -16,7 +16,8 @@ This configuration loads the bundled plugin automatically. `:sheet` opens a new 
 | `Esc`, `jj` | Return to normal mode in focused text; finish an inline edit |
 | `Ctrl-q` | Cancel editing, including a pending insertion |
 | `Enter` in the grid | Open text in normal mode or open a nested sheet |
-| `s` in normal mode | Commit text and return to the containing sheet |
+| `s` in normal mode | Toggle text and sheet navigation in the same pane, at the same nesting depth |
+| `Esc` in the grid | Return to the containing sheet |
 | `o`, `O` | Open a text line below or above inside a text cell, then edit |
 | `]r`, `]c` | Insert a sheet row below or column right, then edit |
 | `[r`, `[c` | Insert a row or column before the selection |
@@ -28,7 +29,7 @@ This configuration loads the bundled plugin automatically. `:sheet` opens a new 
 | `gg`, `G`, `0`, `$` in the grid | First/last populated row or column |
 | `Ctrl-d`, `Ctrl-u` | Native text scrolling when focused; sheet paging in the grid |
 
-To extend the sheet, move to an empty cell with the arrows and press `i`. In focused text, `hjkl`, word motions, operators, visual selection and undo remain native; arrow movement navigates the virtual child positions and only writing another position creates a nested sheet. `s` is ordinary text while inserting. Saving focused text keeps the same editable buffer and native undo history. Use structural insertion only when existing cells need to shift. On a sheet cell, `o`/`O` show an opening hint; `Enter` opens its children and `i` renames it. Custom row/column mappings remain authoritative, including an explicit `o`/`O` configuration for the previous structural behavior.
+To extend the sheet, move to an empty cell with the arrows and press `i`. In focused text, `hjkl`, word motions, operators, visual selection and undo remain native; arrow movement navigates the virtual child positions and only writing another position creates a nested sheet. `s` is ordinary text while inserting. Repeated `s` toggles retain the same native buffer, cursor and undo history for the selected cell. Enter still opens a selected cell or nested sheet; grid Escape moves up a level. Saving focused text keeps the same editable buffer and native undo history. Use structural insertion only when existing cells need to shift. On a sheet cell, `o`/`O` show an opening hint; `Enter` opens its children and `i` renames it. Custom row/column mappings remain authoritative, including an explicit `o`/`O` configuration for the previous structural behavior.
 
 Blank navigation exposes rows and columns only as far as the cursor reaches and does not allocate saved cells. Empty edges disappear when the cursor leaves them. Inserting a row or column and entering its text is one undo operation. Names are metadata: renaming a sheet preserves its children. Clearing a sheet cell removes its children and is undoable. Empty sheets retain their sheet identity until replaced or undone.
 
