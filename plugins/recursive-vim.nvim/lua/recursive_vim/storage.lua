@@ -1,6 +1,6 @@
 local M, model = {}, require('recursive_vim.model')
 local uv = vim.uv
-local function markdown(path) return path:sub(-6) == '.sheet' end
+local function readable(path) return path:sub(-6) == '.sheet' end
 
 function M.read(path)
   local fd, err = io.open(path, 'rb')
@@ -12,7 +12,10 @@ function M.read(path)
   end
   local raw = fd:read('*a')
   fd:close()
-  if markdown(path) then return require('recursive_vim.markdown').decode(raw), raw end
+  if readable(path) then
+    local format = raw:match('^%s*# Sheet Document') and 'markdown' or 'boxed'
+    return require('recursive_vim.' .. format).decode(raw), raw
+  end
   local document = vim.json.decode(raw)
   assert(document.format == 'recursive-vim' and document.version == 1, 'Unsupported sheet file')
   model.validate(document.root)
@@ -27,7 +30,7 @@ function M.write(path, root, baseline, force)
     local _, current = M.read(path)
     assert(current == baseline, 'File changed on disk; use :w! to overwrite')
   end
-  local raw = markdown(path) and require('recursive_vim.markdown').encode(root)
+  local raw = readable(path) and require('recursive_vim.boxed').encode(root)
     or (vim.json.encode({ format = 'recursive-vim', version = 1, root = root }) .. '\n')
   local temporary = path .. '.tmp.' .. uv.os_getpid() .. '.' .. uv.hrtime()
   local stat = uv.fs_stat(path)

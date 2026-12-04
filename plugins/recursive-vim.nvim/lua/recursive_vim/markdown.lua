@@ -1,4 +1,6 @@
 local M, model = {}, require('recursive_vim.model')
+local document = require('recursive_vim.document')
+local number, column, child_id, coordinates = document.number, document.column, document.child_id, document.coordinates
 local marker = '<!-- recursive-vim:sheet v1 -->'
 
 local function encode(value)
@@ -23,39 +25,6 @@ local function decode(value)
     assert(code and code <= 0x10ffff and not (code >= 0xd800 and code <= 0xdfff), 'Invalid character entity')
     return code < 128 and string.char(code) or vim.fn.nr2char(code)
   end))
-end
-
-local function number(value)
-  assert(value:match('^[1-9]%d*$'), 'Invalid row coordinate')
-  local result = tonumber(value)
-  assert(result <= 1000000000, 'Coordinate exceeds document bounds')
-  return result
-end
-
-local function column(value)
-  assert(value:match('^[A-Z]+$'), 'Invalid column coordinate')
-  local result = 0
-  for index = 1, #value do result = result * 26 + value:byte(index) - 64 end
-  assert(result <= 1000000000, 'Coordinate exceeds document bounds')
-  return result
-end
-
-local function child_id(parent, row, col)
-  return (parent == 'Root' and '' or (parent .. '-')) .. model.label(row, col)
-end
-
-local function coordinates(sheet)
-  local rows, cols = {}, {}
-  for key in pairs(sheet.cells) do
-    local row, col = model.position(key)
-    rows[row], cols[col] = true, true
-  end
-  local function sorted(values)
-    local result = vim.tbl_keys(values)
-    table.sort(result)
-    return result
-  end
-  return sorted(rows), sorted(cols)
 end
 
 function M.encode(root)
@@ -126,13 +95,7 @@ function M.decode(raw)
     if not heading then break end
     local id = heading:match('^## Sheet ([A-Za-z%d%-]+)$')
     assert(id and not sections[id], 'Invalid or duplicate sheet section')
-    if id ~= 'Root' then
-      for _, position in ipairs(vim.split(id, '-', { plain = true })) do
-        local col, row = position:match('^([A-Z]+)([1-9]%d*)$')
-        assert(col and row, 'Invalid sheet section coordinate')
-        column(col); number(row)
-      end
-    end
+    document.validate_id(id)
     local name = next_line()
     assert(name and (name == 'Name:' or name:sub(1, 6) == 'Name: '), 'Expected sheet name')
     local sheet = model.sheet(decode(name:sub(7)))
@@ -167,15 +130,7 @@ function M.decode(raw)
       end
     end
   end
-  local root, incoming = sections.Root, {}
-  assert(root, 'Missing root sheet section')
-  for _, reference in ipairs(references) do
-    assert(sections[reference.target] and not incoming[reference.target], 'Missing or duplicate nested sheet')
-    reference.sheet.cells[reference.key], incoming[reference.target] = sections[reference.target], true
-  end
-  for id in pairs(sections) do assert(id == 'Root' or incoming[id], 'Unreferenced sheet section') end
-  model.validate(root)
-  return root
+  return document.resolve(sections, references)
 end
 
 return M

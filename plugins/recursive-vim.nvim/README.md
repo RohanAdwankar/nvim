@@ -37,37 +37,25 @@ Blank navigation exposes rows and columns only as far as the cursor reaches and 
 
 ## Saved Documents
 
-Use `.sheet` for readable Markdown documents. An unnamed root with no cells saves as an empty file; named roots and empty nested sheets retain their metadata and table sections. Existing `.rsheet` JSON documents remain supported. Both formats share atomic saves and conflict protection. `:w filename.sheet` also works while a cell is being edited. An unnamed save without a destination retains the draft and gives a filename hint. Saving writes and syncs a temporary file before replacing the destination. External changes block ordinary saves; `:w!` explicitly overwrites them. Failed saves retain the document. New files are private to the current account. Neither format contains executable content.
+Use `.sheet` for plain-text Unicode tables that line up when printed with `cat`. An unnamed root with no cells saves as an empty file; names and empty nested sheets retain their identity. Existing Markdown `.sheet` documents still open; their next save uses boxed tables. Existing `.rsheet` JSON documents remain supported. All formats share atomic saves, conflict checks, permission preservation and explicit overwrite with `:w!`. Saving from an active cell also supports `:w filename.sheet`; an unnamed save without a destination retains the draft and gives a filename hint.
 
-## Readable Sheet Files
+## Table Layout
 
-The Markdown file is the saved data. Each sheet has a table with explicit row and column coordinates; only populated coordinates are written. Nested cells link to another table section in the same file. Each section owns its name in one `Name:` field, so changing a table value or section name in another editor changes the next loaded sheet. There is no sidecar or embedded JSON copy.
+A simple unnamed sheet contains only its table:
 
-```markdown
-# Sheet Document
-
-<!-- recursive-vim:sheet v1 -->
-
-## Sheet Root
-
-Name:
-
-| Row | A | B |
-| --- | --- | --- |
-| 1 | A readable note | [Sheet B1](#sheet-b1) |
-
-## Sheet B1
-
-Name: Project notes
-
-| Row | A |
-| --- | --- |
-| 1 | First line<br>Second line |
+```text
+┌─────┬──────┬─────────┬────────┐
+│ Row │ A    │ B       │ C      │
+├─────┼──────┼─────────┼────────┤
+│ 1   │ Cost │ Revenue │ Profit │
+└─────┴──────┴─────────┴────────┘
 ```
 
-An ordinary Markdown viewer displays both tables and the link between them. Literal pipes and HTML characters use character entities; Markdown punctuation is escaped, and line breaks use `<br>`. Leading/trailing spaces and control characters use numeric entities for lossless round trips. Preserve coordinate headers, section headings, the format marker and linked section identities when editing the source. Invalid or disconnected structures are rejected rather than silently dropping data.
+The visible table is authoritative data, with explicit row and column coordinates and meaningful gaps preserved. A nested cell contains `[Sheet B1]`, referring to a following section headed `Sheet B1: Section name`. A meaningful root name uses `Sheet Root: Root name`; an unnamed root needs no heading. Each name is stored once. Nested section identities follow coordinate paths such as `B1-A2`. The [example document](examples/notes.sheet) contains nested tables and multiline text.
 
-The [example document](examples/notes.sheet) contains nested tables and multiline text. Malformed files remain visible as editable source. Automatic opening preserves unsaved source changes; saving repaired source or reloading a repaired file retries the sheet view. Native reload reads the file again, including changes made by another editor.
+Text uses `\n`, `\r` and `\t` for line breaks and tabs, `\\` for a literal backslash, and `\s` for boundary spaces. Other control bytes use `\xNN`; a literal vertical table border uses `\u2502`. Text beginning with `[` is escaped as `\[` to distinguish literal text from a nested-sheet reference. Unicode text and ordinary punctuation remain readable. No sidecar, embedded duplicate payload or executable content is saved.
+
+Values can be edited in an ordinary editor without manually realigning the borders; the next save aligns the table again. Preserve coordinate headers, matching borders and nested section identities. Invalid or disconnected structures are rejected without dropping data, and malformed source remains visible and editable. Opening `.sheet` files through startup, native edit, splits and NvimTree still adopts the actual source buffer; modified source is preserved, and saving or reloading repaired source retries activation. Existing Markdown headers select their reader explicitly; a malformed file never falls back to a different parser.
 
 ## Plugin Settings
 

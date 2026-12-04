@@ -1,32 +1,24 @@
-# Sheet Document
+┌─────┬─────────────────────────┬─────────────────┬────────────────┐
+│ Row │ A                       │ B               │ D              │
+├─────┼─────────────────────────┼─────────────────┼────────────────┤
+│ 1   │ Notes                   │ [Sheet B1]      │ Edge note      │
+│ 2   │ Readable storage        │ One .sheet file │ Safe | symbols │
+│ 3   │ First line\nSecond line │                 │                │
+└─────┴─────────────────────────┴─────────────────┴────────────────┘
 
-<!-- recursive-vim:sheet v1 -->
+Sheet B1: Work plan
+┌─────┬───────────────┬────────┐
+│ Row │ A             │ B      │
+├─────┼───────────────┼────────┤
+│ 1   │ Task          │ Status │
+│ 2   │ Review notes  │ Ready  │
+│ 3   │ [Sheet B1-A3] │        │
+└─────┴───────────────┴────────┘
 
-## Sheet Root
-
-Name:
-
-| Row | A | B | D |
-| --- | --- | --- | --- |
-| 1 | Notes | [Sheet B1](#sheet-b1) | Edge note |
-| 2 | Readable storage | One .sheet file | Safe &#124; symbols |
-| 3 | First line<br>Second line |  |  |
-
-## Sheet B1
-
-Name: Work plan
-
-| Row | A | B |
-| --- | --- | --- |
-| 1 | Task | Status |
-| 2 | Review notes | Ready |
-| 3 | [Sheet B1-A3](#sheet-b1-a3) |  |
-
-## Sheet B1-A3
-
-Name: Detail notes
-
-| Row | A |
-| --- | --- |
-| 1 | Read in any editor |
-| 2 | Save in Neovim |
+Sheet B1-A3: Detail notes
+┌─────┬────────────────────┐
+│ Row │ A                  │
+├─────┼────────────────────┤
+│ 1   │ Read in any editor │
+│ 2   │ Save in Neovim     │
+└─────┴────────────────────┘
