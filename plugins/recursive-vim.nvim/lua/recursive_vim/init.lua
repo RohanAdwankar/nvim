@@ -744,6 +744,9 @@ function M.open(path, buf)
   bindings(s)
   api.nvim_create_autocmd('BufWriteCmd', { buffer = buf, callback = write_handler(s) })
   api.nvim_create_autocmd('BufReadCmd', { buffer = buf, callback = guarded(function(event) reload(s, event.match) end) })
+  api.nvim_create_autocmd({ 'CursorMoved', 'ModeChanged' }, { buffer = buf, callback = function()
+    if not s.edit and not s.scalar and api.nvim_get_mode().mode == 'n' then render(s) end
+  end })
   api.nvim_create_autocmd({ 'BufWinEnter', 'WinEnter' }, { buffer = buf, callback = function()
     if s.opening_window then return end
     local entered = api.nvim_get_current_win()
