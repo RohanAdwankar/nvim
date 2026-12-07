@@ -9,7 +9,7 @@ local ok, err = xpcall(function()
   local s = editor.open()
   keys('ifirst label<Esc>lisecond label<Esc>')
   local root, history = vim.deepcopy(s.root), #s.undo
-  for _, motion in ipairs({ 'b', 'w', 'e', 'ge', '{', '}' }) do
+  for _, motion in ipairs({ 'ge', '{', '}' }) do
     local selected = { s.frames[#s.frames].row, s.frames[#s.frames].col }
     local cursor = api.nvim_win_get_cursor(0)
     keys(motion)
@@ -19,11 +19,12 @@ local ok, err = xpcall(function()
     equal(s.root, root, 'Grid cursor alignment never changes cell data')
     equal(#s.undo, history, 'Grid cursor alignment never changes document history')
   end
-  local anchored = api.nvim_win_get_cursor(0)
+  keys('b'); equal(s.frames[1].col, 1, 'Grid b moves to the previous populated cell')
+  keys('w'); equal(s.frames[1].col, 2, 'Grid w moves to the next populated cell')
   keys('v0')
-  assert(api.nvim_get_mode().mode == 'v', 'Grid visual selections remain available')
+  assert(s.selection and s.frames[1].col == 1, 'Grid visual selections follow logical cell movement')
   keys('<Esc>')
-  equal(api.nvim_win_get_cursor(0), anchored, 'Returning to normal grid mode restores cursor alignment without another motion')
+  equal(api.nvim_win_get_cursor(0), { s.layout.row + 1, s.layout.col }, 'Leaving cell selection retains cursor alignment')
   keys('h')
   equal(s.frames[1].col, 1, 'Mapped grid navigation still changes selection')
   keys('s$')

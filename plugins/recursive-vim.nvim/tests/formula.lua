@@ -33,7 +33,7 @@ editor.setup()
 local function keys(value) api.nvim_feedkeys(api.nvim_replace_termcodes(value, true, false, true), 'xt', false) end
 local function visible() return table.concat(api.nvim_buf_get_lines(0, 0, -1, false), '\n') end
 local s = editor.open()
-keys('ji5<Esc>ji7<Esc>ggi=A2+A3<Esc>')
+keys('ji5<Esc>ji7<Esc>gg=A2+A3<Esc>')
 assert(visible():find('12', 1, true) and s.root.cells['1:1'].text == '=A2+A3', 'Grid calculates without replacing source')
 keys('s')
 assert(visible() == '=A2+A3', 'Focused editing retains formula source')

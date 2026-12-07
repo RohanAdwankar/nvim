@@ -406,7 +406,7 @@ local function run()
   keys('iorigin<Esc>jineighbor<Esc>ka<C-u>replacement<C-\\><C-n>')
   local edit_window = pending.edit.win
   equal(vim.wo[pending.edit.parent_win].number, false, 'An inline editor preserves grid styling in its still-visible parent')
-  assert(vim.b[pending.buf].recursive_vim_status.text:find('insert', 1, true), 'The parent status data tracks the active inline edit')
+  assert(vim.b[pending.buf].recursive_vim_status.text:find('normal', 1, true), 'The parent status reflects native insert-mode exit without closing the inline edit')
   equal(vim.api.nvim_get_option_value('statusline', { win = edit_window, scope = 'local' }), '', 'The inline window disables its native status row')
   vim.api.nvim_set_current_win(pending.edit.parent_win)
   keys('j')

@@ -16,7 +16,7 @@ local ok, err = xpcall(function()
   keys('l<CR><Down>iNext action<Esc><Esc>iAction notes<Esc><CR>')
   status_contains('A1 Working notes > B1 Action notes')
   keys('a draft<C-\\><C-n>')
-  status_contains('insert')
+  status_contains('normal')
   keys('<Esc><Esc><Esc>')
   local insert_observation
   vim.defer_fn(function()
