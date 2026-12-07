@@ -130,7 +130,7 @@ local function display(value)
 end
 local function fit(value, width)
   if width <= 0 then return '' end
-  value = display(value)
+  value = display(value:match('^[^\r\n]*'))
   if vim.fn.strdisplaywidth(value) > width then
     while vim.fn.strdisplaywidth(value) > width - 1 do value = vim.fn.strcharpart(value, 0, vim.fn.strchars(value) - 1) end
     value = value .. '…'

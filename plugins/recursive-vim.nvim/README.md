@@ -56,6 +56,8 @@ To extend the sheet, move to an empty cell with the arrows and press `i`. In foc
 
 Blank navigation exposes rows and columns only as far as the cursor reaches and does not allocate saved cells. Empty edges disappear when the cursor leaves them. Inserting a row or column and entering its text is one undo operation. Names are metadata: renaming a sheet preserves its children. Clearing a sheet cell removes its children and is undoable. Empty sheets retain their sheet identity until replaced or undone.
 
+Grid previews show only the first line of a multiline cell, clipped to the column width. Open the cell to edit its complete text; saving and copying retain every line.
+
 ## Cell Formulas
 
 Text starting with `=` calculates in the grid: `=A2+A3`, `=(B1-2)*4` or `=SUM(A1:A5)`. References use the containing sheet, including when a formula cell is shown as a virtual grid. Focused editing and saved files retain the expression; the status line also shows the selected formula. Dependency edits and undo/redo recalculate the display.
