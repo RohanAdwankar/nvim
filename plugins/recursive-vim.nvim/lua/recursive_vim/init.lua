@@ -629,6 +629,7 @@ local function help(s)
     'Enter           Focus a cell or open a nested sheet',
     's               Focus text; toggle text / grid inside the cell',
     'S / Esc in grid Return to the parent sheet (S also in text)',
+    ':q / :qa        Leave the current cell / quit Neovim',
     config.mappings.row .. ' / ' .. config.mappings.column .. '           Insert row below / column right',
     '[r / [c         Insert row / column before selection',
     'dd              Delete text line or sheet row; counts supported',
@@ -777,6 +778,21 @@ function M.setup(options)
 end
 
 api.nvim_create_autocmd('CmdlineChanged', { callback = function() expand_sheet_command(false) end })
+api.nvim_create_autocmd('CmdlineLeave', { pattern = ':', callback = function()
+  if vim.v.event.abort then return end
+  local ok, command = pcall(api.nvim_parse_cmd, vim.fn.getcmdline(), {})
+  if not ok or command.cmd ~= 'quit' or (command.count or 0) > 0 or (command.range and #command.range > 0)
+    or (command.nextcmd and command.nextcmd ~= '') then return end
+  local buf = api.nvim_get_current_buf()
+  for _, s in pairs(sessions) do
+    local inline = s.edit and s.edit.buf == buf and not s.edit.persistent
+    if inline or (#s.frames > 1 and (s.buf == buf or (s.edit and s.edit.buf == buf))) then
+      vim.cmd('let v:event.abort = v:true')
+      if inline then finish_edit(s) else leave(s) end
+      return
+    end
+  end
+end })
 api.nvim_create_autocmd({ 'BufReadPost', 'BufNewFile', 'BufWinEnter', 'BufWritePost' }, { pattern = '*.sheet', callback = function(event)
   if sessions[event.buf] or vim.bo[event.buf].modified or api.nvim_win_get_buf(0) ~= event.buf or vim.fn.win_gettype() == 'autocmd' then return end
   if event.event == 'BufReadPost' or event.event == 'BufWritePost' then vim.b[event.buf].recursive_vim_load_error = nil end

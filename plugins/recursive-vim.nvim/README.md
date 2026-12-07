@@ -19,6 +19,8 @@ This configuration loads the bundled plugin automatically. `:sheet` opens a new 
 | `s` in normal mode | Focus selected text from a containing sheet; inside the focused cell, toggle text and sheet navigation |
 | `S` in normal mode | Move up one nesting level from text or sheet navigation; no effect at the root |
 | `Esc` in the grid | Return to the containing sheet |
+| Standalone `:q`, `:quit` | Leave the current recursive cell, retaining edits in the document |
+| `:qa`, `:qall` | Quit Neovim, with native unsaved-change protection |
 | `o`, `O` | Open a text line below or above inside a text cell, then edit |
 | `]r`, `]c` | Insert a sheet row below or column right, then edit |
 | `[r`, `[c` | Insert a row or column before the selection |
@@ -30,6 +32,8 @@ This configuration loads the bundled plugin automatically. `:sheet` opens a new 
 | `u`, `Ctrl-r` | Native history in focused text; document history in the grid |
 | `gg`, `G`, `0`, `$` in the grid | First/last populated row or column |
 | `Ctrl-d`, `Ctrl-u` | Native text scrolling when focused; sheet paging in the grid |
+
+At the main sheet, `:q` keeps Neovim's usual window-exit and unsaved-change checks. Inside a cell, `:q!` also returns to its parent without discarding the document's edits. Inline edits return to their containing grid. `:qa!`, compound Ex command lines and explicitly addressed window quits keep their native behavior.
 
 To extend the sheet, move to an empty cell with the arrows and press `i`. In focused text, `hjkl`, word motions, operators, visual selection and undo remain native; arrow movement navigates the virtual child positions and only writing another position creates a nested sheet. `s` and `S` are ordinary text while inserting. Opening selected text with `s` or Enter establishes the same cell focus level. The main sheet is depth 0; its focused cell and that cell’s grid are depth 1. Repeated `s` toggles retain that level and the same native buffer, cursor and undo history. Enter still opens a selected cell or nested sheet; normal-mode `S` moves up one level from either view, and grid Escape also moves up a level. Saving focused text keeps the same editable buffer and native undo history. Use structural insertion only when existing cells need to shift. On a sheet cell, `o`/`O` show an opening hint; `Enter` opens its children and `i` renames it. Custom row/column mappings remain authoritative, including an explicit `o`/`O` configuration for the previous structural behavior.
 

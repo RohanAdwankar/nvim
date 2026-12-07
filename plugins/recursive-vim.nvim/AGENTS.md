@@ -1,5 +1,7 @@
 # Editor Invariants
 
+- Standalone interactive `:q` / `:quit` inside a recursive cell returns one frame to its containing sheet and retains unsaved edits in the document; `:qa` / `:qall` retains native application-wide quit and dirty protection. Inline edits return to their containing grid. Root, ordinary-buffer, compound Ex and explicitly addressed window quits stay native. Resolve command identity with Neovim's parser across both supported runtimes (optional fields may be absent or carry empty defaults); preserve canceled command lines and native command history, and exercise both entry routes and cell views. Never partially execute or reinterpret a compound Ex line from a command-line lifecycle callback. Navigation never writes or discards a draft; a bang on nested quit also retains it.
+
 - A cell contains text or a sheet. A sheet name is metadata, never child content.
 - Entering text exposes a virtual one-cell sheet; opening, navigating and closing alone must not change the document.
 - Editing the origin of a virtual sheet edits the original text. Writing another position promotes it to a sheet while retaining the origin text.
