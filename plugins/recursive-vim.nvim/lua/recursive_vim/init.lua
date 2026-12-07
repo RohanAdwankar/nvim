@@ -1,5 +1,6 @@
 local M = {}
 local model, storage = require('recursive_vim.model'), require('recursive_vim.storage')
+local formula = require('recursive_vim.formula')
 local api = vim.api
 local sessions, clipboard = {}, nil
 local window_states = {}
@@ -102,6 +103,8 @@ local function status(s, mode)
   end
   local f = frame(s)
   local text = ' ' .. (mode or (f.view == 'sheet' and 'sheet' or 'normal')) .. '  ' .. table.concat(parts, ' > ')
+  local cell = selected(s)
+  if cell and cell.kind == 'text' and cell.text:sub(1, 1) == '=' then text = text .. '  ' .. display(cell.text) end
   local suffix = '  ' .. model.label(f.row, f.col) .. '  depth ' .. (#s.frames - 1) .. ' '
   local dirty = vim.deep_equal(projected_root(s, s.edit), s.saved) and '' or ' [+]'
   local data = { text = text .. dirty, position = suffix }
@@ -145,6 +148,13 @@ local function render(s)
     lines = vim.split(text_cell and text_cell.text or '', '\n', { plain = true })
     s.layout = { row = 0, col = 0, width = width }
   else
+    local context, origin = current, nil
+    if current and current.kind == 'text' and #f.path > 0 then
+      local parent = vim.deepcopy(f.path)
+      origin = table.remove(parent)
+      context = model.get(s.root, parent)
+    end
+    local value = formula.resolver(context)
     local rows, cols = model.extent(current)
     rows, cols = math.max(rows, f.row), math.max(cols, f.col)
     local gutter = math.min(8, #tostring(rows) + 2, math.max(0, width - 3))
@@ -169,7 +179,8 @@ local function render(s)
         local cell = model.cell(current, row, col)
         local start = #line
         local available = column_width(col)
-        line = line .. fit(cell_label(cell), available - 1) .. ' '
+        local label = cell and cell.kind == 'text' and (origin and value(origin[1], origin[2]) or value(row, col))
+        line = line .. fit(label or cell_label(cell), available - 1) .. ' '
         if cell and cell.kind == 'sheet' then highlights[#highlights + 1] = { 'RecursiveVimSheet', #lines, start, #line - 1 } end
         if row == f.row and col == f.col then
           highlights[#highlights + 1] = { 'RecursiveVimSelected', #lines, start, #line - 1 }

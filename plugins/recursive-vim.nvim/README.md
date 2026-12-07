@@ -39,6 +39,12 @@ To extend the sheet, move to an empty cell with the arrows and press `i`. In foc
 
 Blank navigation exposes rows and columns only as far as the cursor reaches and does not allocate saved cells. Empty edges disappear when the cursor leaves them. Inserting a row or column and entering its text is one undo operation. Names are metadata: renaming a sheet preserves its children. Clearing a sheet cell removes its children and is undoable. Empty sheets retain their sheet identity until replaced or undone.
 
+## Cell Formulas
+
+Text starting with `=` calculates in the grid: `=A2+A3`, `=(B1-2)*4` or `=SUM(A1:A5)`. References use the containing sheet, including when a formula cell is shown as a virtual grid. Focused editing and saved files retain the expression; the status line also shows the selected formula. Dependency edits and undo/redo recalculate the display.
+
+Supported expressions include decimal/scientific numbers, `+ - * / ^`, unary signs, parentheses, percentages and `SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT` with local cell references and rectangular ranges. Blank references are zero; nonnumeric arithmetic, division by zero, invalid references and cycles display errors. A leading apostrophe, as in `'=A2+A3`, displays literal formula text. Formula text is never executed as Lua or editor commands. This is an arithmetic formula language, not full Excel compatibility; expressions and dependency nesting have bounded sizes.
+
 ## Saved Documents
 
 Use `.sheet` for plain-text Unicode tables that line up when printed with `cat`. An unnamed root with no cells saves as an empty file; names and empty nested sheets retain their identity. Existing Markdown `.sheet` documents still open; their next save uses boxed tables. Existing `.rsheet` JSON documents remain supported. All formats share atomic saves, conflict checks, permission preservation and explicit overwrite with `:w!`. Saving from an active cell also supports `:w filename.sheet`; an unnamed save without a destination retains the draft and gives a filename hint.
