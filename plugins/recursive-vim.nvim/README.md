@@ -97,7 +97,7 @@ require('recursive_vim').setup({
 })
 ```
 
-`RecursiveVimSheet`, `RecursiveVimSelected`, and `RecursiveVimHeader` follow the colorscheme. Status bar integrations can use the current buffer's `recursive_vim_status.text` and `recursive_vim_status.position` values; this configuration includes a lualine extension for the two editor filetypes.
+`RecursiveVimSheet`, `RecursiveVimSelected`, and `RecursiveVimHeader` follow the colorscheme. Set `statusline = false` to let a status bar integration display the current buffer's `recursive_vim_status.text` and `recursive_vim_status.position` values. This configuration uses lualine for both editor filetypes.
 
 ## Development Checks
 

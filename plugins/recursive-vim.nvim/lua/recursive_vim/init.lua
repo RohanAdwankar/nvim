@@ -6,7 +6,7 @@ local sessions = {}
 local registers = require('recursive_vim.registers')
 local window_states = {}
 local namespace = api.nvim_create_namespace('recursive-vim')
-local config = { column_width = 22, mappings = { row = ']r', column = ']c' } }
+local config = { column_width = 22, statusline = true, mappings = { row = ']r', column = ']c' } }
 local finish_edit, edit, focus_text, sync_edit, reload, toggle_view, clear_paused
 local grid_operator, replay_change, operator_motion
 local selection_operations = { d = 'd', y = 'y', c = 'c', x = 'x', s = 'c', D = 'd_rows', Y = 'y_rows', C = 'c_rows', R = 'c', S = 'c_rows',
@@ -141,7 +141,7 @@ local function cell_label(cell)
   if not cell then return '' end
   return cell.kind == 'sheet' and (cell.name ~= '' and cell.name or '[sheet]') or cell.text
 end
-local function status(s, mode)
+local function update_status(s, win, mode)
   local parts, path = { 'root' }, {}
   for _, pos in ipairs(frame(s).path) do
     path[#path + 1] = pos
@@ -162,13 +162,16 @@ local function status(s, mode)
   local data = { text = text .. dirty, position = suffix }
   vim.b[s.buf].recursive_vim_status = data
   if s.edit then vim.b[s.edit.buf].recursive_vim_status = data end
-  return text:gsub('%%', '%%%%') .. dirty .. '%=' .. suffix
+  if config.statusline then
+    vim.wo[win].statusline = text:gsub('%%', '%%%%') .. dirty .. '%=' .. suffix
+  end
 end
 
 local managed_options = { number = false, relativenumber = false, wrap = false, signcolumn = 'no',
   foldcolumn = '0', cursorline = false, list = false, spell = false, scrolloff = 0, sidescrolloff = 0 }
 local function capture_window(win)
-  local saved = { statusline = vim.wo[win].statusline }
+  local saved = {}
+  if config.statusline then saved.statusline = vim.wo[win].statusline end
   for key in pairs(managed_options) do saved[key] = vim.wo[win][key] end
   return saved
 end
@@ -251,7 +254,7 @@ local function render(s)
   vim.bo[s.buf].modifiable = false
   vim.bo[s.buf].modified = not vim.deep_equal(s.root, s.saved)
   window_options(s)
-  vim.wo[s.win].statusline = status(s)
+  update_status(s, s.win)
   if scalar then
     api.nvim_win_call(s.win, function() vim.fn.winrestview(f.text_view or { lnum = 1, col = 0, topline = 1, leftcol = 0 }) end)
   else
@@ -303,7 +306,10 @@ end
 
 local function replace_cells(s)
   local bounds = area(s, vim.v.count1)
-  vim.wo[s.win].statusline = status(s, 'replace')
+  update_status(s, s.win, 'replace')
+  -- Refresh external statuslines before getcharstr waits for input.
+  api.nvim_exec_autocmds('User', { pattern = 'RecursiveVimReplacePrompt', modeline = false })
+  vim.cmd.redrawstatus()
   local ok, char = pcall(vim.fn.getcharstr)
   if not ok or char == '\027' or char == '\003' then render(s); return end
   replacement(s, bounds, char == '\r' and '\n' or char)
@@ -556,7 +562,7 @@ edit = function(s, append, normal, persistent)
     vim.wo[win].statusline = ''
     vim.wo[win].winbar = ''
   end
-  vim.wo[parent_win].statusline = status(s, normal and 'normal' or (cell and cell.kind == 'sheet' and 'rename' or 'insert'))
+  update_status(s, parent_win, normal and 'normal' or (cell and cell.kind == 'sheet' and 'rename' or 'insert'))
   local opts = { buffer = buf, silent = true }
   if persistent then
     vim.keymap.set('i', 'jj', '<Esc>', opts)
@@ -583,7 +589,7 @@ edit = function(s, append, normal, persistent)
       local active = s.edit and s.edit.win
       if not active or s.edit.buf ~= buf or not api.nvim_win_is_valid(active) or api.nvim_win_get_buf(active) ~= buf then return end
       local mode = event.event == 'InsertEnter' and 'insert' or (event.event == 'InsertLeave' and 'normal' or (api.nvim_get_mode().mode:sub(1, 1) == 'i' and 'insert' or 'normal'))
-      vim.wo[active].statusline = status(s, mode)
+      update_status(s, active, mode)
       vim.bo[buf].modified = not vim.deep_equal(edited_cell(s, s.edit), model.get(s.saved, s.edit.path))
       vim.bo[s.buf].modified = not vim.deep_equal(projected_root(s, s.edit), s.saved)
     end })
@@ -614,7 +620,7 @@ edit = function(s, append, normal, persistent)
       s.edit.window_options = vim.deepcopy(baseline)
       window_states[entered] = vim.deepcopy(baseline)
       vim.wo[entered].wrap = true
-      vim.wo[entered].statusline = status(s)
+      update_status(s, entered)
       vim.bo[buf].modified = not vim.deep_equal(edited_cell(s, s.edit), model.get(s.saved, s.edit.path))
       vim.bo[s.buf].modified = not vim.deep_equal(projected_root(s, s.edit), s.saved)
     end })
@@ -627,7 +633,7 @@ edit = function(s, append, normal, persistent)
     api.nvim_create_autocmd({ 'InsertEnter', 'InsertLeave' }, { buffer = buf, callback = function(event)
       if s.edit and s.edit.buf == buf and api.nvim_win_is_valid(s.edit.parent_win) then
         local mode = event.event == 'InsertEnter' and (vim.v.insertmode == 'i' and 'insert' or 'replace') or 'normal'
-        vim.wo[s.edit.parent_win].statusline = status(s, mode)
+        update_status(s, s.edit.parent_win, mode)
       end
     end })
   end
@@ -999,7 +1005,7 @@ function M.save(s, path, force)
   if s.edit then
     vim.bo[s.edit.buf].modified = false
     if api.nvim_win_is_valid(s.edit.win) and api.nvim_win_get_buf(s.edit.win) == s.edit.buf then
-      vim.wo[s.edit.win].statusline = status(s, api.nvim_get_mode().mode:sub(1, 1) == 'i' and 'insert' or 'normal')
+      update_status(s, s.edit.win, api.nvim_get_mode().mode:sub(1, 1) == 'i' and 'insert' or 'normal')
     end
   end
   api.nvim_buf_set_name(s.buf, path)

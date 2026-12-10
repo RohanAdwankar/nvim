@@ -153,7 +153,7 @@ require("lazy").setup({
   {
     dir = vim.fn.stdpath("config") .. "/plugins/recursive-vim.nvim",
     name = "recursive-vim.nvim",
-    config = function() require("recursive_vim").setup() end,
+    config = function() require("recursive_vim").setup({ statusline = false }) end,
   },
   {
     dir = vim.fn.stdpath("config") .. "/plugins/diary.nvim",
@@ -230,16 +230,26 @@ for _, group in ipairs({ "Normal", "NormalNC", "NormalFloat", "FloatBorder", "En
 end
 
 -- Plugin Setups
+local function show_recursive_status()
+  return vim.api.nvim_win_get_config(0).relative == ""
+end
 local recursive_status = {
-  lualine_c = { function() return (vim.b.recursive_vim_status or {}).text or "" end },
-  lualine_z = { function() return (vim.b.recursive_vim_status or {}).position or "" end },
+  lualine_c = { { function() return (vim.b.recursive_vim_status or {}).text or "" end, cond = show_recursive_status } },
+  lualine_z = { { function() return (vim.b.recursive_vim_status or {}).position or "" end, cond = show_recursive_status } },
 }
 require("lualine").setup({
+  options = { always_divide_middle = false },
   extensions = { {
     filetypes = { "recursive-vim", "recursive-vim-text" },
     sections = recursive_status,
     inactive_sections = vim.deepcopy(recursive_status),
   } },
+})
+vim.api.nvim_create_autocmd("User", {
+  pattern = "RecursiveVimReplacePrompt",
+  callback = function()
+    require("lualine").refresh({ force = true, scope = "window", place = { "statusline" } })
+  end,
 })
 require("nvim-tree").setup({
   git = {

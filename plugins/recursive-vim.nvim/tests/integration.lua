@@ -11,7 +11,17 @@ local function status_contains(value)
   assert(status:find(value, 1, true), 'Missing breadcrumb: ' .. value .. ' in ' .. status)
 end
 local ok, err = xpcall(function()
-  keys('iOverview<Esc><CR><Right>iDetails<Esc><Esc>iWorking notes<Esc><CR>')
+  keys('iOverview<Esc><CR>')
+  local focused = assert(s.edit)
+  assert(focused.persistent, 'Enter must open focused text before checking statusline ownership')
+  status_contains('root > A1')
+  local insert_status
+  api.nvim_create_autocmd('InsertEnter', { buffer = focused.buf, once = true, callback = function()
+    insert_status = vim.wo.statusline
+  end })
+  keys('A<Esc>')
+  assert(insert_status and insert_status:find('%#lualine_', 1, true), 'Typing must leave lualine in control between refreshes')
+  keys('<Right>iDetails<Esc><Esc>iWorking notes<Esc><CR>')
   status_contains('A1 Working notes')
   keys('l<CR><Down>iNext action<Esc><Esc>iAction notes<Esc><CR>')
   status_contains('A1 Working notes > B1 Action notes')
@@ -26,6 +36,7 @@ local ok, err = xpcall(function()
       require('lualine').refresh({ force = true, scope = 'all', place = { 'statusline', 'winbar' } })
       local parent = api.nvim_eval_statusline(vim.wo[edit.parent_win].statusline, { winid = edit.parent_win, maxwidth = 120 }).str
       assert(parent:find('insert', 1, true) and parent:find('A2', 1, true), 'The parent bottom bar must show insert and the edited cell')
+      require('lualine').refresh({ force = true, scope = 'window', place = { 'statusline' } })
       local inline = api.nvim_get_option_value('statusline', { win = edit.win, scope = 'local' })
       local winbar = api.nvim_eval_statusline(vim.wo[edit.win].winbar, { winid = edit.win, use_winbar = true }).str
       assert(vim.trim(inline) == '' and vim.trim(winbar) == '', 'The inline editor must disable its status row and winbar')
